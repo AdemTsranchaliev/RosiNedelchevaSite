@@ -1,9 +1,12 @@
 const sections = [
   "porachki",
+  "kolichki",
+  "posetiteli",
   "kurieri",
   "produkti",
   "revyuta",
   "otcheti",
+  "nap",
   "promocii",
   "promokodove",
   "byuletin",

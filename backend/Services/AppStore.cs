@@ -152,7 +152,8 @@ public class AppStore
             order.Id = NextId(db.Orders, item => item.Id);
             order.CreatedAt = DateTime.UtcNow;
             order.Status = "new";
-            order.History = [new OrderEvent { Status = "new", Note = "Получена поръчка", At = order.CreatedAt }];
+            order.IsTest = IsTestEmail(order.Email);
+            order.History = [new OrderEvent { Status = "new", Note = order.IsTest ? "Тестова поръчка" : "Получена поръчка", At = order.CreatedAt }];
             order.Items ??= [];
             db.Orders.Add(order);
             db.SaveChanges();
@@ -174,7 +175,7 @@ public class AppStore
     public ShopOrder? OrderByStripeSession(string sessionId) =>
         With(db => db.Orders.FirstOrDefault(item => item.StripeSessionId == sessionId));
 
-    public (ShopOrder Order, bool JustPaid, OrderAttribution? Attribution) MarkCardPaid(int id)
+    public (ShopOrder Order, bool JustPaid, OrderAttribution? Attribution) MarkCardPaid(int id, string? paymentId = null)
     {
         return With(db =>
         {
@@ -184,8 +185,14 @@ public class AppStore
                 throw new InvalidOperationException("Поръчката не е намерена.");
             }
 
+            if (!string.IsNullOrWhiteSpace(paymentId) && string.IsNullOrWhiteSpace(order.StripePaymentId))
+            {
+                order.StripePaymentId = paymentId.Trim();
+            }
+
             if (order.PaymentStatus == "paid")
             {
+                db.SaveChanges();
                 return (order, false, (OrderAttribution?)null);
             }
 
@@ -199,8 +206,10 @@ public class AppStore
                 At = order.PaidAt.Value
             });
             var attribution = order.Attribution;
-            order.Attribution = null;
-            if (!string.IsNullOrWhiteSpace(order.PromoCode))
+            order.Attribution = string.IsNullOrWhiteSpace(attribution?.EventId)
+                ? null
+                : new OrderAttribution { EventId = attribution.EventId.Trim() };
+            if (!order.IsTest && !string.IsNullOrWhiteSpace(order.PromoCode))
             {
                 var code = order.PromoCode.Trim().ToLowerInvariant();
                 var match = db.PromoCodes.FirstOrDefault(item => item.Code.ToLower() == code);
@@ -215,18 +224,36 @@ public class AppStore
     public IReadOnlyList<ShopOrder> Orders() =>
         With(db => (IReadOnlyList<ShopOrder>)db.Orders.OrderByDescending(order => order.CreatedAt).ToList());
 
+    public ShopOrder? FindOrder(int id) =>
+        With(db => db.Orders.FirstOrDefault(order => order.Id == id));
+
+    public IReadOnlyList<ShopOrder> CompletedWithoutReview() =>
+        With(db =>
+        {
+            var pending = db.ReviewInvites
+                .Where(invite => invite.UsedAt == null)
+                .Select(invite => invite.OrderId)
+                .ToHashSet();
+            return (IReadOnlyList<ShopOrder>)db.Orders
+                .Where(order => order.Status == "completed" && !order.IsTest)
+                .AsEnumerable()
+                .Where(order => pending.Contains(order.Id) && order.Email.Contains('@'))
+                .ToList();
+        });
+
     public IReadOnlyList<ShopOrder> OrdersForUser(int userId) =>
         With(db => (IReadOnlyList<ShopOrder>)db.Orders
             .Where(order => order.UserId == userId)
             .OrderByDescending(order => order.CreatedAt)
             .ToList());
 
-    public ShopOrder? UpdateOrderStatus(int id, string status, string? note, string? trackingCode)
+    public ShopOrder? UpdateOrderStatus(int id, string status, string? note, string? trackingCode, bool onlyIfOpen = false)
     {
         return With(db =>
         {
             var order = db.Orders.FirstOrDefault(item => item.Id == id);
             if (order is null) return null;
+            if (onlyIfOpen && order.Status is not ("new" or "confirmed" or "shipped" or "unclaimed")) return null;
 
             order.History ??= [];
             if (order.History.Count == 0)
@@ -251,6 +278,24 @@ public class AppStore
                 EnsureReviewInvites(db, order);
             }
 
+            db.SaveChanges();
+            return order;
+        });
+    }
+
+    public ShopOrder? AddOrderNote(int id, string note)
+    {
+        return With(db =>
+        {
+            var order = db.Orders.FirstOrDefault(item => item.Id == id);
+            if (order is null) return null;
+            order.History ??= [];
+            order.History.Add(new OrderEvent
+            {
+                Status = order.Status,
+                Note = note.Trim(),
+                At = DateTime.UtcNow
+            });
             db.SaveChanges();
             return order;
         });
@@ -293,6 +338,18 @@ public class AppStore
         With(db => (IReadOnlyList<ReviewInvite>)db.ReviewInvites
             .Where(invite => invite.OrderId == orderId && invite.UsedAt == null && invite.SentAt == null)
             .ToList());
+
+    public IReadOnlyList<ReviewInvite> PendingReviewInvites(int orderId) =>
+        With(db =>
+        {
+            var order = db.Orders.FirstOrDefault(item => item.Id == orderId);
+            if (order is null) return Array.Empty<ReviewInvite>();
+            EnsureReviewInvites(db, order);
+            db.SaveChanges();
+            return (IReadOnlyList<ReviewInvite>)db.ReviewInvites
+                .Where(invite => invite.OrderId == orderId && invite.UsedAt == null)
+                .ToList();
+        });
 
     public void MarkReviewInviteSent(int id)
     {
@@ -460,11 +517,7 @@ public class AppStore
     public IReadOnlyList<Promotion> Promotions() =>
         With(db => (IReadOnlyList<Promotion>)db.Promotions.OrderByDescending(item => item.StartsAt).ToList());
 
-    public Promotion? ActivePromotion()
-    {
-        var now = DateTime.UtcNow;
-        return With(db => db.Promotions.FirstOrDefault(item => item.IsActive && item.StartsAt <= now && item.EndsAt >= now));
-    }
+    public Promotion? ActivePromotion() => With(CurrentPromotion);
 
     public Promotion AddPromotion(Promotion item)
     {
@@ -534,24 +587,34 @@ public class AppStore
             var promotion = CurrentPromotion(db);
             var promoDiscount = PromotionDiscount(db, promotion, subtotal, lines);
             var percent = promoDiscount > 0 && promotion is not null ? promotion.Percent : 0;
-            var label = promotion is null ? "" : promotion.Name;
+            var label = promotion is null ? "" : "Отстъпка";
             string? applied = null;
             if (!string.IsNullOrWhiteSpace(code))
             {
+                if (promoDiscount > 0 && promotion is not null)
+                {
+                    var kept = decimal.Round(subtotal - promoDiscount, 2);
+                    return new QuoteResult
+                    {
+                        Ok = true,
+                        Message = $"Промокодът не се комбинира с отстъпката −{promotion.Percent}%.",
+                        Percent = promotion.Percent,
+                        Code = null,
+                        Subtotal = subtotal,
+                        Total = kept
+                    };
+                }
+
                 var match = FindCode(db, code);
                 if (match is null)
                 {
                     return new QuoteResult { Ok = false, Message = "Този код не е валиден.", Subtotal = subtotal, Total = subtotal };
                 }
 
-                var codeDiscount = decimal.Round(subtotal * match.Percent / 100m, 2);
-                if (codeDiscount > promoDiscount)
-                {
-                    promoDiscount = codeDiscount;
-                    percent = match.Percent;
-                    label = match.Code;
-                    applied = match.Code;
-                }
+                promoDiscount = decimal.Round(subtotal * match.Percent / 100m, 2);
+                percent = match.Percent;
+                label = match.Code;
+                applied = match.Code;
             }
 
             var total = decimal.Round(subtotal - promoDiscount, 2);
@@ -586,6 +649,19 @@ public class AppStore
 
     public string NekorektenKey() => With(db => Settings(db).NekorektenKey ?? "");
 
+    public AuditSettings Audit() => With(db => ReadAudit(Settings(db)));
+
+    public AuditSettings UpdateAudit(AuditSettings settings)
+    {
+        return With(db =>
+        {
+            var row = Settings(db);
+            row.AuditJson = JsonSerializer.Serialize(settings, JsonColumns.Options);
+            db.SaveChanges();
+            return settings;
+        });
+    }
+
     public IReadOnlyList<ReputationCheck> ReputationChecks() =>
         With(db => (IReadOnlyList<ReputationCheck>)db.ReputationChecks.OrderByDescending(item => item.CheckedAt).ToList());
 
@@ -599,6 +675,67 @@ public class AppStore
             db.ReputationChecks.Add(check);
             db.SaveChanges();
             return check;
+        });
+    }
+
+    public bool HasReputation(int orderId) =>
+        With(db => db.ReputationChecks.Any(item => item.OrderId == orderId));
+
+    public IReadOnlyList<ShopOrder> CodOrdersAwaitingScreen() =>
+        With(db =>
+        {
+            var checkedIds = db.ReputationChecks
+                .Where(item => item.OrderId != null)
+                .Select(item => item.OrderId!.Value)
+                .ToHashSet();
+            var cutoff = DateTime.UtcNow.AddDays(-30);
+            return (IReadOnlyList<ShopOrder>)db.Orders
+                .AsEnumerable()
+                .Where(order =>
+                    string.Equals(order.PaymentMethod, "cod", StringComparison.OrdinalIgnoreCase)
+                    && !order.IsTest
+                    && order.Status != "cancelled"
+                    && order.CreatedAt >= cutoff
+                    && !checkedIds.Contains(order.Id))
+                .ToList();
+        });
+
+    public IReadOnlyList<ShopOrder> OrdersToTrack() =>
+        With(db => (IReadOnlyList<ShopOrder>)db.Orders
+            .Where(order =>
+                order.TrackingCode != null
+                && order.TrackingCode != ""
+                && (order.Status == "new"
+                    || order.Status == "confirmed"
+                    || order.Status == "shipped"
+                    || order.Status == "unclaimed"))
+            .ToList());
+
+    public void RememberCourierStatus(int id, string status, DateTime? staySince, DateTime? stayUntil)
+    {
+        With(db =>
+        {
+            var order = db.Orders.FirstOrDefault(item => item.Id == id);
+            if (order is null) return;
+            var text = status.Trim();
+            if (text.Length > 200) text = text[..200];
+            var changed = !string.Equals(order.CourierStatus, text, StringComparison.Ordinal);
+            order.CourierStatus = text;
+            order.CourierCheckedAt = DateTime.UtcNow;
+            if (staySince is not null) order.CourierStaySince = DateTime.SpecifyKind(staySince.Value, DateTimeKind.Utc);
+            order.CourierStayUntil = stayUntil is null ? null : DateTime.SpecifyKind(stayUntil.Value, DateTimeKind.Utc);
+            if (changed)
+            {
+                order.History ??= [];
+                order.History.Add(new OrderEvent
+                {
+                    Status = order.Status,
+                    Note = $"Еконт: {text}",
+                    At = order.CourierCheckedAt.Value
+                });
+            }
+
+            db.SaveChanges();
         });
     }
 
@@ -631,6 +768,27 @@ public class AppStore
             {
                 Status = order.Status,
                 Note = string.IsNullOrWhiteSpace(note) ? $"Товарителница {number}" : $"Товарителница {number}. {note.Trim()}",
+                At = DateTime.UtcNow
+            });
+            db.SaveChanges();
+            return order;
+        });
+    }
+
+    public ShopOrder? ClearWaybill(int id)
+    {
+        return With(db =>
+        {
+            var order = db.Orders.FirstOrDefault(item => item.Id == id);
+            if (order is null) return null;
+            var number = order.TrackingCode?.Trim();
+            order.TrackingCode = null;
+            order.LabelUrl = null;
+            order.History ??= [];
+            order.History.Add(new OrderEvent
+            {
+                Status = order.Status,
+                Note = string.IsNullOrWhiteSpace(number) ? "Товарителницата е изтрита" : $"Изтрита товарителница {number}",
                 At = DateTime.UtcNow
             });
             db.SaveChanges();
@@ -673,6 +831,20 @@ public class AppStore
         });
     }
 
+    public void RemoveSubscriber(string email)
+    {
+        var normalized = email.Trim().ToLowerInvariant();
+        With(db =>
+        {
+            db.Subscribers.Where(item => item.Email.ToLower() == normalized).ExecuteDelete();
+        });
+    }
+
+    public bool RemoveSubscriber(int id)
+    {
+        return With(db => db.Subscribers.Where(item => item.Id == id).ExecuteDelete() > 0);
+    }
+
     public IReadOnlyList<string> Audience()
     {
         return With(db =>
@@ -703,8 +875,221 @@ public class AppStore
         });
     }
 
+    private static readonly string[] CartStages = ["opened", "cart", "checkout", "ordered"];
+
+    public CartSession? TrackCart(CartEvent input)
+    {
+        var token = input.Token!.Trim();
+        var kind = input.Event!.Trim();
+        return With(db =>
+        {
+            var now = DateTime.UtcNow;
+            var cart = db.Carts.FirstOrDefault(item => item.Token == token);
+            if (cart is null)
+            {
+                if (kind == "update" && (input.Items is null || input.Items.Count == 0)) return null;
+                cart = new CartSession { Id = NextId(db.Carts, item => item.Id), Token = token, CreatedAt = now };
+                db.Carts.Add(cart);
+            }
+            else if (cart.Stage == "ordered")
+            {
+                return null;
+            }
+
+            if (VisitorStore.IsToken(input.Visitor)) cart.VisitorToken = input.Visitor;
+
+            if (input.Items is not null)
+            {
+                cart.Items = CartLines(db, input.Items);
+                cart.Total = cart.Items.Sum(line => line.Price * line.Quantity);
+            }
+
+            if (Clip(input.Email, 320) is { } email && email.Contains('@') && email.Contains('.'))
+            {
+                cart.Email = email.ToLowerInvariant();
+                cart.ContactAt ??= now;
+            }
+
+            if (Clip(input.Name, 200) is { } name) cart.Name = name;
+            if (Clip(input.Phone, 40) is { } phone) cart.Phone = phone;
+            if (Clip(input.City, 120) is { } city) cart.City = city;
+
+            switch (kind)
+            {
+                case "open":
+                    cart.OpenedAt ??= now;
+                    break;
+                case "add":
+                    cart.AddedAt ??= now;
+                    RaiseStage(cart, "cart");
+                    break;
+                case "checkout":
+                case "contact":
+                    cart.CheckoutAt ??= now;
+                    if (cart.Items.Count > 0) cart.AddedAt ??= now;
+                    RaiseStage(cart, "checkout");
+                    break;
+            }
+
+            if (cart.Items.Count > 0 && cart.Stage == "opened") RaiseStage(cart, "cart");
+            cart.UpdatedAt = now;
+            db.SaveChanges();
+            return cart;
+        });
+    }
+
+    public CartSession? MarkCartOrdered(string? token, ShopOrder order)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return null;
+        var key = token.Trim();
+        return With(db =>
+        {
+            var cart = db.Carts.FirstOrDefault(item => item.Token == key);
+            if (cart is null) return null;
+            var now = DateTime.UtcNow;
+            cart.Stage = "ordered";
+            cart.OrderedAt ??= now;
+            cart.OrderNumber = order.Number;
+            cart.Email = string.IsNullOrWhiteSpace(order.Email) ? cart.Email : order.Email.Trim().ToLowerInvariant();
+            cart.Name = string.IsNullOrWhiteSpace(order.CustomerName) ? cart.Name : order.CustomerName.Trim();
+            if (VisitorStore.IsToken(order.VisitorToken)) cart.VisitorToken ??= order.VisitorToken;
+            cart.UpdatedAt = now;
+            db.SaveChanges();
+            return cart;
+        });
+    }
+
+    public IReadOnlyList<CartSession> Carts(int days) =>
+        With(db =>
+        {
+            var since = DateTime.UtcNow.AddDays(-days);
+            return (IReadOnlyList<CartSession>)db.Carts
+                .Where(cart => cart.UpdatedAt >= since)
+                .OrderByDescending(cart => cart.UpdatedAt)
+                .Take(3000)
+                .ToList();
+        });
+
+    public CartSession? Cart(int id) => With(db => db.Carts.FirstOrDefault(cart => cart.Id == id));
+
+    public CartSession? CartByToken(string token) => With(db => db.Carts.FirstOrDefault(cart => cart.Token == token));
+
+    public const string TestTokenPrefix = "test-";
+
+    // Opens and clicks from a test send land on the Test* fields, so they never count as the customer's.
+    public CartSession? NoteCartEmailEvent(string token, bool click)
+    {
+        var test = token.StartsWith(TestTokenPrefix, StringComparison.Ordinal);
+        var key = test ? token[TestTokenPrefix.Length..] : token;
+        return With(db =>
+        {
+            var cart = db.Carts.FirstOrDefault(item => item.Token == key);
+            if (cart is null) return null;
+            var now = DateTime.UtcNow;
+            if (test)
+            {
+                if (cart.TestSentAt is null) return null;
+                if (click) cart.TestClickedAt = now;
+                else cart.TestOpenedAt = now;
+            }
+            else
+            {
+                if (cart.EmailedAt is null) return null;
+                if (click) cart.EmailClickedAt = now;
+                else
+                {
+                    cart.EmailOpens += 1;
+                    cart.EmailOpenedAt = now;
+                }
+            }
+
+            db.SaveChanges();
+            return cart;
+        });
+    }
+
+    public CartSession? MarkCartTested(int id)
+    {
+        return With(db =>
+        {
+            var cart = db.Carts.FirstOrDefault(item => item.Id == id);
+            if (cart is null) return null;
+            cart.TestSentAt = DateTime.UtcNow;
+            cart.TestOpenedAt = null;
+            cart.TestClickedAt = null;
+            db.SaveChanges();
+            return cart;
+        });
+    }
+
+    public CartSession? MarkCartEmailed(int id)
+    {
+        return With(db =>
+        {
+            var cart = db.Carts.FirstOrDefault(item => item.Id == id);
+            if (cart is null) return null;
+            cart.EmailsSent += 1;
+            cart.EmailedAt = DateTime.UtcNow;
+            db.SaveChanges();
+            return cart;
+        });
+    }
+
+    private List<OrderLine> CartLines(AppDbContext db, IEnumerable<OrderLine> lines)
+    {
+        var result = new List<OrderLine>();
+        foreach (var line in lines.Take(10))
+        {
+            if (line.Quantity is < 1 or > 99) continue;
+            line.Title = line.Title?.Trim() ?? "";
+            var productId = ResolveProductId(db, line);
+            var product = productId == 0 ? null : db.Products.FirstOrDefault(item => item.Id == productId);
+            if (product is null) continue;
+            result.Add(new OrderLine
+            {
+                ProductId = product.Id,
+                Title = product.Name,
+                Price = product.Price,
+                Quantity = line.Quantity
+            });
+        }
+
+        return result;
+    }
+
+    private static void RaiseStage(CartSession cart, string stage)
+    {
+        if (Array.IndexOf(CartStages, stage) > Array.IndexOf(CartStages, cart.Stage)) cart.Stage = stage;
+    }
+
+    private static string? Clip(string? value, int max)
+    {
+        var trimmed = value?.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return null;
+        return trimmed.Length > max ? trimmed[..max] : trimmed;
+    }
+
+    public bool DeleteTestOrder(int id)
+    {
+        return With(db =>
+        {
+            var order = db.Orders.FirstOrDefault(item => item.Id == id);
+            if (order is null || !order.IsTest) return false;
+            db.ReviewInvites.RemoveRange(db.ReviewInvites.Where(item => item.OrderId == id));
+            db.Reviews.RemoveRange(db.Reviews.Where(item => item.OrderId == id));
+            db.ReputationChecks.RemoveRange(db.ReputationChecks.Where(item => item.OrderId == id));
+            db.Orders.Remove(order);
+            db.SaveChanges();
+            return true;
+        });
+    }
+
+    public static bool IsTestEmail(string? email) =>
+        string.Equals(email?.Trim(), "admin@rosinedelcheva.com", StringComparison.OrdinalIgnoreCase);
+
     private void EnsureReviewInvites(AppDbContext db, ShopOrder order)
     {
+        if (order.IsTest) return;
         order.Items ??= [];
         foreach (var line in order.Items)
         {
@@ -775,10 +1160,14 @@ public class AppStore
         return decimal.Round(eligible * promotion.Percent / 100m, 2);
     }
 
-    private Promotion? CurrentPromotion(AppDbContext db)
+    private static Promotion? CurrentPromotion(AppDbContext db)
     {
         var now = DateTime.UtcNow;
-        return db.Promotions.FirstOrDefault(item => item.IsActive && item.StartsAt <= now && item.EndsAt >= now);
+        return db.Promotions
+            .Where(item => item.IsActive && item.StartsAt <= now && item.EndsAt >= now)
+            .OrderByDescending(item => item.Percent)
+            .ThenBy(item => item.EndsAt)
+            .FirstOrDefault();
     }
 
     private PromoCode? FindCode(AppDbContext db, string code)
@@ -928,11 +1317,73 @@ public class AppStore
             changed = true;
         }
 
-        var cards = db.Products.FirstOrDefault(product => product.Id == 1);
-        if (cards is not null && cards.Price == 79m)
+        if (!db.PromoCodes.Any(item => item.Code.ToUpper() == PromoCode.NewsletterCode))
         {
-            cards.Price = 39.99m;
+            // Takes over the launch code, so its 20% stops working.
+            var launchCode = db.PromoCodes.FirstOrDefault(item => item.Code.ToUpper() == "GRIZHA20");
+            if (launchCode is not null)
+            {
+                launchCode.Code = PromoCode.NewsletterCode;
+                launchCode.Percent = PromoCode.NewsletterPercent;
+            }
+            else
+            {
+                db.PromoCodes.Add(new PromoCode
+                {
+                    Id = NextId(db.PromoCodes, item => item.Id),
+                    Code = PromoCode.NewsletterCode,
+                    Percent = PromoCode.NewsletterPercent,
+                    MaxUses = 1_000_000,
+                    IsActive = true
+                });
+            }
+
             changed = true;
+        }
+
+        var novemberCode = db.PromoCodes.FirstOrDefault(item => item.Code.ToUpper() == PromoCode.NovemberCode);
+        if (novemberCode is not null && novemberCode.IsActive)
+        {
+            novemberCode.IsActive = false;
+            changed = true;
+        }
+
+        var saleDescription = $"{PromoCode.NovemberPercent}% до края на декември";
+        var sale = db.Promotions.FirstOrDefault(item => item.Name == PromoCode.NovemberName);
+        if (sale is null)
+        {
+            db.Promotions.Add(new Promotion
+            {
+                Id = NextId(db.Promotions, item => item.Id),
+                Name = PromoCode.NovemberName,
+                Description = saleDescription,
+                Percent = PromoCode.NovemberPercent,
+                StartsAt = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                EndsAt = PromoCode.NovemberEndsAt,
+                IsActive = true,
+                ProductIds = []
+            });
+            changed = true;
+        }
+        else
+        {
+            if (sale.EndsAt < PromoCode.NovemberEndsAt)
+            {
+                sale.EndsAt = PromoCode.NovemberEndsAt;
+                changed = true;
+            }
+
+            if (sale.Description.Contains("ноември", StringComparison.OrdinalIgnoreCase))
+            {
+                sale.Description = saleDescription;
+                changed = true;
+            }
+
+            if (!sale.IsActive)
+            {
+                sale.IsActive = true;
+                changed = true;
+            }
         }
 
         var adminEmail = (_configuration["Auth:AdminEmail"] ?? "admin@ertherapybg.com").Trim().ToLowerInvariant();
@@ -1041,11 +1492,38 @@ public class AppStore
 
         if (RepairLegacyImages(db)) changed = true;
 
-        Settings(db);
+        var settingsRow = Settings(db);
+        var courier = ReadCourier(settingsRow);
+        if (ApplyBoxNowAccount(courier)) changed = true;
+        if (changed)
+        {
+            settingsRow.CourierJson = JsonSerializer.Serialize(courier, JsonColumns.Options);
+        }
         if (changed || db.ChangeTracker.HasChanges())
         {
             db.SaveChanges();
         }
+    }
+
+    private bool ApplyBoxNowAccount(CourierSettings courier)
+    {
+        var changed = false;
+        string Take(string current, string key)
+        {
+            if (!string.IsNullOrWhiteSpace(current)) return current;
+            var value = _configuration[key]?.Trim() ?? "";
+            if (value.Length == 0) return current;
+            changed = true;
+            return value;
+        }
+
+        courier.BoxNowClientId = Take(courier.BoxNowClientId, "BoxNow:ClientId");
+        courier.BoxNowClientSecret = Take(courier.BoxNowClientSecret, "BoxNow:ClientSecret");
+        courier.BoxNowApiUrl = Take(courier.BoxNowApiUrl, "BoxNow:ApiUrl");
+        courier.BoxNowPartnerId = Take(courier.BoxNowPartnerId, "BoxNow:PartnerId");
+        courier.BoxNowWarehouseId = Take(courier.BoxNowWarehouseId, "BoxNow:WarehouseId");
+        if (changed) _logger.LogInformation("BOX NOW account was stored for label creation.");
+        return changed;
     }
 
     private SiteSettings Settings(AppDbContext db)
@@ -1071,6 +1549,18 @@ public class AppStore
 
     private static CourierSettings ReadCourier(SiteSettings settings) =>
         JsonSerializer.Deserialize<CourierSettings>(settings.CourierJson, JsonColumns.Options) ?? new CourierSettings();
+
+    private static AuditSettings ReadAudit(SiteSettings settings)
+    {
+        var audit = string.IsNullOrWhiteSpace(settings.AuditJson)
+            ? new AuditSettings()
+            : JsonSerializer.Deserialize<AuditSettings>(settings.AuditJson, JsonColumns.Options) ?? new AuditSettings();
+        // These must match the shop's Appendix 33 registration with NRA exactly, or the audit file is rejected.
+        audit.Eik = AuditSettings.DefaultEik;
+        audit.DomainName = AuditSettings.DefaultDomain;
+        audit.EShopNumber = AuditSettings.DefaultShopNumber;
+        return audit;
+    }
 
     private T With<T>(Func<AppDbContext, T> action)
     {

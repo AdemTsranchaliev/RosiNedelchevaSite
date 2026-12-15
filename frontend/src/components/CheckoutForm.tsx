@@ -5,20 +5,27 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
-import { formatPrice, product } from "@/lib/content";
+import { formatPrice } from "@/lib/content";
+import { useOffers } from "@/lib/offers";
+import { publicPath } from "@/lib/public-path";
 import { onConsentChange, readTrackingConsent } from "@/lib/consent";
 import { demoMode } from "@/lib/demo";
 import { nextOrderNumber, saveOrder, savePendingOrder, type OrderCustomer } from "@/lib/order";
 import { api } from "@/lib/session";
+import { adoptCartToken, cartToken, loadSavedCart, rotateCartToken, trackCart } from "@/lib/cart-tracking";
+import { visitIds } from "@/lib/visitor-tracking";
 import { marketingAttribution, newEventId, toTrackedItem, trackBeginCheckout } from "@/lib/tracking";
-import { useCart, type CartItem } from "./CartProvider";
+import { Monogram } from "./BrandMark";
+import { cartLines, useCart } from "./CartProvider";
+import { OfficeLocator, type PickupPoint } from "./OfficeLocator";
 
 const fieldClass =
   "mt-1.5 w-full rounded-lg border bg-paper px-3 py-3 text-base text-ink outline-none transition placeholder:text-mute/70 focus:border-clay";
 const DRAFT_KEY = "rosi-checkout-v1";
 
-type Delivery = "address" | "office";
+type Delivery = "address" | "office" | "locker";
 type Payment = "card" | "cod";
+type Courier = "econt" | "boxnow";
 
 type Draft = {
   name: string;
@@ -28,23 +35,49 @@ type Draft = {
   address: string;
   note: string;
   officeCode: string;
+  courier: Courier;
   delivery: Delivery;
   payment: Payment;
   promo: string;
 };
 
 type Quote = { ok: boolean; message: string; percent: number; total: number };
-type ShipQuote = { amount: number; currency: string; description: string };
-type Office = {
-  code: string;
-  name: string;
-  kind?: string;
-  address?: string;
-  city?: string;
-  hours?: string;
+type ShipQuote = { amount: number; currency: string; description: string; courier: number; codFee: number };
+type DeliveryCompare = {
+  office: ShipQuote | null;
+  address: ShipQuote | null;
+  officeMessage?: string | null;
+  addressMessage?: string | null;
 };
+type Office = PickupPoint;
 type CityHit = { name: string; postCode: string; region: string };
 type FieldName = "name" | "phone" | "email" | "city" | "address" | "office";
+
+function isPickup(delivery: Delivery) {
+  return delivery !== "address";
+}
+
+function courierDelivery(delivery: Delivery): "address" | "office" {
+  return delivery === "address" ? "address" : "office";
+}
+
+function isLockerPoint(office: Office) {
+  if (office.kind === "aps" || office.kind === "locker") return true;
+  const name = office.name.toLocaleLowerCase("bg");
+  return name.includes("еконтомат") || name.includes("автомат") || name.includes("locker");
+}
+
+function pointMatches(office: Office, delivery: Delivery) {
+  return delivery === "locker" ? isLockerPoint(office) : !isLockerPoint(office);
+}
+
+function phoneDigits(value: string) {
+  let digits = value.replace(/\D/g, "");
+  if (digits.startsWith("00359")) digits = digits.slice(5);
+  else if (digits.startsWith("359")) digits = digits.slice(3);
+  else if (digits.startsWith("0")) digits = digits.slice(1);
+  return digits.slice(0, 9);
+}
 
 const emptyDraft: Draft = {
   name: "",
@@ -54,13 +87,14 @@ const emptyDraft: Draft = {
   address: "",
   note: "",
   officeCode: "",
+  courier: "econt",
   delivery: "address",
   payment: "card",
   promo: "",
 };
 
 export function CheckoutForm() {
-  const { items, total, ready, clear } = useCart();
+  const { items, total, ready, clear, restore } = useCart();
   const { user } = useAuth();
   const router = useRouter();
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -71,15 +105,15 @@ export function CheckoutForm() {
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [placed, setPlaced] = useState(false);
+  const siteOffer = useOffers()?.offer ?? null;
   const [appliedCode, setAppliedCode] = useState("");
   const [discount, setDiscount] = useState(0);
   const [payable, setPayable] = useState<number | null>(null);
   const [promoNote, setPromoNote] = useState("");
   const [quoting, setQuoting] = useState(false);
   const [offices, setOffices] = useState<Office[]>([]);
-  const [officesStatus, setOfficesStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
-  const [officeRetry, setOfficeRetry] = useState(0);
-  const [officeQuery, setOfficeQuery] = useState("");
+  const [picked, setPicked] = useState<Office | null>(null);
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
   const [cityHits, setCityHits] = useState<CityHit[]>([]);
   const [cityStatus, setCityStatus] = useState<"idle" | "loading" | "ready">("idle");
   const [settledCity, setSettledCity] = useState("");
@@ -87,11 +121,11 @@ export function CheckoutForm() {
   const [streetHits, setStreetHits] = useState<string[]>([]);
   const [streetStatus, setStreetStatus] = useState<"idle" | "loading" | "ready">("idle");
   const [shipping, setShipping] = useState<number | null>(null);
+  const [codFee, setCodFee] = useState(0);
   const [shippingNote, setShippingNote] = useState("");
   const [shippingStatus, setShippingStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [accepted, setAccepted] = useState(false);
   const [termsError, setTermsError] = useState("");
-  const checkoutTracked = useRef(false);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -104,14 +138,73 @@ export function CheckoutForm() {
   }, []);
 
   useEffect(() => {
+    const url = new URL(window.location.href);
+    const saved = url.searchParams.get("cart");
+    if (!saved) return;
+    url.searchParams.delete("cart");
+    const query = url.searchParams.toString();
+    window.history.replaceState(null, "", `${url.pathname}${query ? `?${query}` : ""}${url.hash}`);
+    let live = true;
+    loadSavedCart(saved).then((lines) => {
+      if (!live || !lines || lines.length === 0) return;
+      // A test link from the admin shows the customer's cart without taking it over.
+      if (!saved.startsWith("test-")) adoptCartToken(saved);
+      restore(lines);
+    });
+    return () => {
+      live = false;
+    };
+  }, [restore]);
+
+  const checkoutTracked = useRef(false);
+  useEffect(() => {
+    if (!ready || items.length === 0 || checkoutTracked.current) return;
+    checkoutTracked.current = true;
+    trackCart("checkout", { items: cartLines(items) });
+  }, [ready, items]);
+
+  const sentContact = useRef("");
+  useEffect(() => {
+    if (!hydrated || !ready || items.length === 0) return;
+    const email = draft.email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
+    const contact = { email, name: draft.name.trim(), phone: draft.phone.trim(), city: draft.city.trim() };
+    const key = JSON.stringify(contact);
+    if (key === sentContact.current) return;
+    const timer = window.setTimeout(() => {
+      sentContact.current = key;
+      trackCart("contact", { ...contact, items: cartLines(items) });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, ready, items, draft.email, draft.name, draft.phone, draft.city]);
+
+  useEffect(() => {
     const saved = readDraft();
+    const url = new URL(window.location.href);
+    const linked = url.searchParams.get("code")?.trim().toUpperCase() ?? "";
+    if (linked) {
+      url.searchParams.delete("code");
+      const query = url.searchParams.toString();
+      window.history.replaceState(null, "", `${url.pathname}${query ? `?${query}` : ""}${url.hash}`);
+    }
     if (saved) {
       setDraft(saved);
       setAppliedCode(saved.promo.trim());
       if (saved.note) setNoteOpen(true);
     }
+    if (linked) {
+      setDraft((prev) => ({ ...prev, promo: linked }));
+      setAppliedCode(linked);
+    }
     setHydrated(true);
   }, []);
+
+  useEffect(() => {
+    if (!siteOffer) return;
+    setAppliedCode("");
+    setDraft((prev) => (prev.promo ? { ...prev, promo: "" } : prev));
+    setPromoNote("");
+  }, [siteOffer]);
 
   useEffect(() => {
     if (!hydrated || !user) return;
@@ -130,10 +223,8 @@ export function CheckoutForm() {
   useEffect(() => {
     if (!ready || items.length === 0) return;
     const send = () => {
-      if (checkoutTracked.current) return;
       const consent = readTrackingConsent();
       if (!consent?.analytics && !consent?.marketing) return;
-      checkoutTracked.current = true;
       trackBeginCheckout(items.map(toTrackedItem), payable ?? total);
     };
     send();
@@ -149,7 +240,7 @@ export function CheckoutForm() {
       body: JSON.stringify({
         subtotal: total,
         code: appliedCode,
-        items: orderLines(items),
+        items: cartLines(items),
       }),
     })
       .then((quote) => {
@@ -172,34 +263,33 @@ export function CheckoutForm() {
   }, [ready, total, appliedCode, items]);
 
   useEffect(() => {
-    if (draft.delivery !== "office" || draft.city.trim() !== settledCity || settledCity.length < 2) {
+    if (draft.courier !== "boxnow" || draft.payment === "card") return;
+    setDraft((prev) => (prev.payment === "card" ? prev : { ...prev, payment: "card" }));
+  }, [draft.courier, draft.payment]);
+
+  useEffect(() => {
+    if (draft.courier === "boxnow" || !isPickup(draft.delivery) || draft.city.trim() !== settledCity || settledCity.length < 2) {
       setOffices([]);
-      setOfficesStatus("idle");
       return;
     }
     const city = settledCity;
 
     let cancelled = false;
-    setOffices([]);
-    setOfficesStatus("loading");
-    setOfficeQuery("");
     const handle = window.setTimeout(() => {
       api<Office[]>(`/api/courier/offices?city=${encodeURIComponent(city)}`)
         .then((list) => {
           if (cancelled) return;
           setOffices(list);
           setDraft((prev) => {
-            if (list.some((office) => office.code === prev.officeCode)) return prev;
-            const next = list.length === 1 ? list[0].code : "";
-            if (prev.officeCode === next) return prev;
+            if (prev.officeCode) return prev;
+            const fitting = list.filter((office) => pointMatches(office, prev.delivery));
+            const next = fitting.length === 1 ? fitting[0].code : "";
+            if (!next) return prev;
             return { ...prev, officeCode: next };
           });
-          setOfficesStatus("ready");
         })
         .catch(() => {
-          if (cancelled) return;
-          setOffices([]);
-          setOfficesStatus("error");
+          if (!cancelled) setOffices([]);
         });
     }, 350);
 
@@ -207,7 +297,7 @@ export function CheckoutForm() {
       cancelled = true;
       window.clearTimeout(handle);
     };
-  }, [draft.delivery, draft.city, settledCity, officeRetry]);
+  }, [draft.courier, draft.delivery, draft.city, settledCity]);
 
   useEffect(() => {
     const query = draft.city.trim();
@@ -285,43 +375,68 @@ export function CheckoutForm() {
   }, [draft.delivery, draft.address, settledCity]);
 
   useEffect(() => {
+    if (draft.courier === "boxnow") {
+      if (!draft.officeCode) {
+        setShipping(null);
+        setCodFee(0);
+        setShippingNote("");
+        setShippingStatus("idle");
+        return;
+      }
+      setShipping(0);
+      setCodFee(0);
+      setShippingNote("");
+      setShippingStatus("ready");
+      return;
+    }
+
     const city = draft.city.trim();
-    const readyDestination =
-      city !== settledCity || settledCity.length < 2
-        ? false
-        : draft.delivery === "office"
-          ? Boolean(draft.officeCode)
-          : /\d/.test(draft.address);
-    if (!readyDestination) {
+    if (city !== settledCity || settledCity.length < 2) {
       setShipping(null);
+      setCodFee(0);
       setShippingNote("");
       setShippingStatus("idle");
       return;
     }
 
     let cancelled = false;
+    setShipping(null);
+    setCodFee(0);
     setShippingStatus("loading");
     const handle = window.setTimeout(() => {
-      api<ShipQuote>("/api/courier/quote", {
+      const address = /\d/.test(draft.address) ? draft.address.trim() : "";
+      api<DeliveryCompare>("/api/courier/compare", {
         method: "POST",
         body: JSON.stringify({
           city,
-          deliveryType: draft.delivery,
-          officeCode: draft.delivery === "office" ? draft.officeCode : null,
-          address: draft.delivery === "address" ? draft.address.trim() : "",
+          deliveryType: courierDelivery(draft.delivery),
+          officeCode: draft.officeCode || null,
+          address,
           paymentMethod: draft.payment,
           total: payable ?? total,
         }),
       })
-        .then((quote) => {
+        .then((result) => {
           if (cancelled) return;
-          setShipping(quote.amount);
-          setShippingNote(quote.description);
+          const pickup = isPickup(draft.delivery);
+          const side = pickup ? result.office : result.address;
+          const message = pickup ? result.officeMessage : result.addressMessage;
+          if (!side) {
+            setShipping(null);
+            setCodFee(0);
+            setShippingNote(message || "Доставката не се изчисли.");
+            setShippingStatus("error");
+            return;
+          }
+          setShipping(side.amount);
+          setCodFee(side.codFee);
+          setShippingNote("");
           setShippingStatus("ready");
         })
         .catch((cause) => {
           if (cancelled) return;
           setShipping(null);
+          setCodFee(0);
           setShippingNote(cause instanceof Error ? cause.message : "Доставката не се изчисли.");
           setShippingStatus("error");
         });
@@ -331,7 +446,7 @@ export function CheckoutForm() {
       cancelled = true;
       window.clearTimeout(handle);
     };
-  }, [draft.city, draft.delivery, draft.officeCode, draft.address, draft.payment, payable, total, settledCity]);
+  }, [draft.courier, draft.city, draft.delivery, draft.officeCode, draft.address, draft.payment, payable, total, settledCity, quoteAttempt]);
 
   function patch(partial: Partial<Draft>) {
     setDraft((prev) => ({ ...prev, ...partial }));
@@ -347,18 +462,21 @@ export function CheckoutForm() {
 
     const customer: OrderCustomer = {
       name: draft.name.trim(),
-      phone: draft.phone.trim(),
+      phone: phoneDigits(draft.phone) ? `+359 ${phoneDigits(draft.phone)}` : draft.phone.trim(),
       email: draft.email.trim(),
       city: draft.city.trim(),
       address: draft.address.trim(),
       note: draft.note.trim(),
     };
-    const office = offices.find((item) => item.code === draft.officeCode);
-    const place =
-      draft.delivery === "office" && office
-        ? [office.name, office.address].filter(Boolean).join(" · ")
-        : customer.address;
-    const problems = validate(customer, draft.delivery, office);
+    const pickup = isPickup(draft.delivery);
+    const listed = offices.find((item) => item.code === draft.officeCode && pointMatches(item, draft.delivery));
+    const office = pickup
+      ? listed ?? (picked && picked.code === draft.officeCode && pointMatches(picked, draft.delivery) ? picked : undefined)
+      : undefined;
+    const place = office ? [office.name, office.address].filter(Boolean).join(" · ") : customer.address;
+    const boxnow = draft.courier === "boxnow";
+    const shippedAs = boxnow ? "locker" : courierDelivery(draft.delivery);
+    const problems = validate(customer, boxnow ? "locker" : draft.delivery, office, boxnow);
     if (!accepted) {
       setTermsError("Приемете условията, за да продължите.");
     }
@@ -378,6 +496,7 @@ export function CheckoutForm() {
       return;
     }
     const amount = goods + shipping;
+    const visit = visitIds();
     setSending(true);
     setError("");
     setErrors({});
@@ -391,18 +510,23 @@ export function CheckoutForm() {
           email: customer.email,
           city: customer.city,
           note: customer.note,
-          paymentMethod: draft.payment,
-          deliveryType: draft.delivery,
+          paymentMethod: boxnow ? "card" : draft.payment,
+          courier: boxnow ? "boxnow" : "econt",
+          deliveryType: shippedAs,
           officeCode: office?.code ?? null,
           officeName: office?.name ?? null,
           address: place,
           acceptedTerms: true,
           total: amount,
-          promoCode: appliedCode || null,
-          items: orderLines(items),
+          promoCode: siteOffer ? null : appliedCode || null,
+          items: cartLines(items),
           attribution: marketingAttribution(eventId),
+          cartToken: cartToken(),
+          visitorToken: visit?.visitor ?? null,
+          visitSession: visit?.session ?? null,
         }),
       });
+      rotateCartToken();
       if (draft.payment === "card") {
         if (!created.checkoutUrl) {
           if (!demoMode) throw new Error("Плащането с карта не се отвори.");
@@ -414,7 +538,8 @@ export function CheckoutForm() {
             total: amount,
             customer: { ...customer, address: place },
             payment: "card",
-            delivery: draft.delivery,
+            courier: boxnow ? "boxnow" : "econt",
+            delivery: shippedAs,
             discount,
             shipping,
             eventId,
@@ -439,8 +564,9 @@ export function CheckoutForm() {
         ...customer,
         address: place,
       },
-      payment: draft.payment,
-      delivery: draft.delivery,
+      payment: boxnow ? "card" : draft.payment,
+      courier: boxnow ? "boxnow" : "econt",
+      delivery: shippedAs,
       discount,
       shipping,
       eventId,
@@ -459,357 +585,438 @@ export function CheckoutForm() {
 
   if (items.length === 0) {
     return (
-      <div className="bg-paper">
-        <CheckoutBar />
-        <div className="mx-auto max-w-lg px-5 pb-20 pt-10 md:px-8">
-          <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-accent">Поръчка</p>
-          <h1 className="mt-3 font-display text-4xl tracking-tight">Количката е празна</h1>
-          <p className="mt-4 text-[15px] font-light leading-relaxed text-ink-soft">
-            Добавете комплекта, за да продължите.
-          </p>
-          <Link
-            href="/karti"
-            className="mt-8 inline-flex h-12 items-center bg-clay px-8 text-[11px] font-medium uppercase tracking-[0.2em] text-paper"
-          >
-            Към картите
+      <div className="grid min-h-svh place-items-center bg-[#efe6d8] px-6">
+        <div className="w-full max-w-sm text-center">
+          <Link href="/" aria-label="Росица Неделчева — начало" className="inline-flex">
+            <Monogram className="h-14 w-14" />
+          </Link>
+          <h1 className="mt-6 font-display text-3xl tracking-tight">Количката е празна</h1>
+          <p className="mt-3 text-sm font-light leading-relaxed text-ink-soft">Добавете комплекта, за да продължите.</p>
+          <Link href="/karti" className="mt-6 inline-flex h-12 items-center rounded-xl bg-clay px-6 text-sm font-semibold text-paper">
+            Обратно към картите
           </Link>
         </div>
       </div>
     );
   }
 
-  const goods = payable ?? total;
-  const amount = goods + (shipping ?? 0);
+  const goods = cents(payable ?? total);
+  const amount = cents(goods + (shipping ?? 0));
   const cityChosen = settledCity.length >= 2 && draft.city.trim() === settledCity;
-  const shipLabel = shippingStatus === "loading" ? "…" : shipping !== null ? formatPrice(shipping) : undefined;
   const payingByCard = draft.payment === "card";
   const actionLabel = sending
     ? payingByCard
       ? "Към плащане…"
-      : "Изпращане…"
-    : `${payingByCard ? "Плати" : "Завърши"} · ${formatPrice(amount)}`;
+      : "Записваме…"
+    : shippingStatus === "loading"
+      ? "Смятаме доставката…"
+      : "Поръчай";
+  const summary = (
+    <OrderSummary
+      discount={discount}
+      subtotal={total}
+      goods={goods}
+      shipping={shipping}
+      codFee={codFee}
+      shippingStatus={shippingStatus}
+      shippingPending={draft.courier === "boxnow" ? "след автомат" : "след град"}
+      promo={draft.promo}
+      quoting={quoting}
+      promoNote={promoNote}
+      hidePromo={Boolean(siteOffer)}
+      onPromo={(promo) => patch({ promo })}
+      onApply={applyPromo}
+    />
+  );
 
   return (
-    <div className="bg-paper">
-      <CheckoutBar />
-      <div className="lg:grid lg:min-h-[calc(100svh-3.5rem)] lg:grid-cols-[minmax(0,1.05fr)_minmax(320px,0.85fr)]">
-        <form id="checkout" onSubmit={onSubmit} noValidate className="px-4 py-6 pb-36 sm:px-10 lg:px-14 lg:py-12 lg:pb-12">
-          <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-accent">Поръчка</p>
-          <h1 className="mt-2 font-display text-3xl tracking-tight sm:text-4xl">Данни за доставка</h1>
-          <p className="mt-2 max-w-md text-sm font-light leading-relaxed text-ink-soft">
-            Потвърждаваме по телефона. Цената за доставка идва от Еконт, след като изберете адрес или пункт.
-          </p>
+    <div className="min-h-svh bg-[#efe6d8] text-ink">
+      <div className="border-b border-line lg:hidden">
+        <button
+          type="button"
+          className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left"
+          aria-expanded={summaryOpen}
+          onClick={() => setSummaryOpen((open) => !open)}
+        >
+          <span className="inline-flex items-center gap-1 text-sm font-medium text-accent">
+            {summaryOpen ? "Скрий обобщението" : "Покажи обобщението"}
+            <svg viewBox="0 0 24 24" className={`h-5 w-5 transition ${summaryOpen ? "rotate-180" : ""}`} fill="none" aria-hidden>
+              <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+          <span className="text-base font-semibold tabular-nums">{formatPrice(amount)}</span>
+        </button>
+        {summaryOpen ? <div className="px-4 pb-4">{summary}</div> : null}
+      </div>
 
-          <div className="mt-5 overflow-hidden rounded-xl border border-line lg:hidden">
-            <button
-              type="button"
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
-              aria-expanded={summaryOpen}
-              onClick={() => setSummaryOpen((open) => !open)}
-            >
-              <span className="text-[11px] uppercase tracking-[0.16em] text-accent">
-                {summaryOpen ? "Скрий поръчката" : "Покажи поръчката"}
-              </span>
-              <span className="font-display text-xl">{formatPrice(amount)}</span>
-            </button>
-            {summaryOpen ? (
-              <div className="border-t border-line px-4 py-4">
-                <SummaryItems />
-                <Totals discount={discount} subtotal={total} goods={goods} shipping={shipping} shippingStatus={shippingStatus} />
-                <div className="mt-4">
-                  <PromoField
-                    value={draft.promo}
-                    quoting={quoting}
-                    note={promoNote}
-                    onChange={(promo) => patch({ promo })}
-                    onApply={applyPromo}
-                  />
-                </div>
-              </div>
-            ) : promoNote ? (
-              <p className="border-t border-line px-4 py-2.5 text-[12px] text-ink-soft">{promoNote}</p>
-            ) : null}
-          </div>
+      <div className="mx-auto flex max-w-[1080px] items-start lg:gap-6 lg:px-6 lg:py-7">
+        <form
+          id="checkout"
+          onSubmit={onSubmit}
+          noValidate
+          className="flex flex-1 justify-center bg-paper px-4 py-6 pb-10 sm:px-6 lg:rounded-[20px] lg:border lg:border-line lg:px-8 lg:py-7"
+        >
+          <div className="w-full max-w-[520px]">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <Link href="/" aria-label="Росица Неделчева — начало" className="inline-flex">
+                <Monogram className="h-11 w-11" />
+              </Link>
+              <p className="text-xs text-ink-soft">
+                <Link href="/karti" className="font-medium text-accent hover:underline">
+                  Количка
+                </Link>
+                <span aria-hidden className="px-1.5 text-mute">
+                  ›
+                </span>
+                <span className="font-medium text-ink">Данни</span>
+              </p>
+            </div>
 
+            <div className="space-y-6">
           {error ? (
-            <p className="mt-6 text-sm text-ink" role="alert">
+            <p className="text-sm font-medium text-[#b42318]" role="alert">
               {error}
             </p>
           ) : null}
 
-          <fieldset className="mt-6 lg:mt-8">
-            <legend className="font-display text-2xl tracking-tight">Контакт</legend>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <Field
-                label="Име"
-                name="name"
-                autoComplete="name"
-                placeholder="Име и фамилия"
-                value={draft.name}
-                error={errors.name}
-                onChange={(name) => patch({ name })}
-              />
-              <Field
-                label="Телефон"
-                name="phone"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                placeholder="089 …"
-                value={draft.phone}
-                error={errors.phone}
-                onChange={(phone) => patch({ phone })}
-              />
-              <Field
-                label="Имейл"
-                name="email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                placeholder="name@email.com"
-                className="sm:col-span-2"
-                value={draft.email}
-                error={errors.email}
-                onChange={(email) => patch({ email })}
-              />
-            </div>
-          </fieldset>
+              <section>
+                <h2 className="mb-3 text-[15px] font-semibold">Контактни данни</h2>
+                <div className="space-y-3">
+                  <Field
+                    id="checkout-email"
+                    label="Имейл"
+                    name="email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    placeholder="name@email.com"
+                    value={draft.email}
+                    error={errors.email}
+                    onChange={(email) => patch({ email })}
+                  />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field
+                      id="checkout-name"
+                      label="Име и фамилия"
+                      name="name"
+                      autoComplete="name"
+                      value={draft.name}
+                      error={errors.name}
+                      onChange={(name) => patch({ name })}
+                    />
+                    <Field
+                      id="checkout-phone"
+                      label="Телефон"
+                      name="phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      placeholder="88 123 4567"
+                      prefix="+359"
+                      value={phoneDigits(draft.phone)}
+                      error={errors.phone}
+                      onChange={(phone) => patch({ phone: phoneDigits(phone) ? `+359 ${phoneDigits(phone)}` : "" })}
+                    />
+                  </div>
+                </div>
+              </section>
 
-          <fieldset className="mt-6 lg:mt-8">
-            <legend className="font-display text-2xl tracking-tight">Доставка</legend>
-            <div className="mt-4 overflow-hidden rounded-xl border border-line">
-              <Choice
-                name="delivery"
-                checked={draft.delivery === "address"}
-                onChange={() => patch({ delivery: "address" })}
-                title="До адрес"
-                detail="Куриер до врата"
-                price={draft.delivery === "address" ? shipLabel : undefined}
-              />
-              <div className="border-t border-line">
-                <Choice
-                  name="delivery"
-                  checked={draft.delivery === "office"}
-                  onChange={() => patch({ delivery: "office" })}
-                  title="До офис или еконтомат"
-                  detail="Офис, еконтомат или драйв"
-                  price={draft.delivery === "office" ? shipLabel : undefined}
-                />
-              </div>
-            </div>
-            <div className="mt-4 grid gap-4">
-              <ComboField
-                label="Град"
-                name="city"
-                autoComplete="address-level2"
-                placeholder="Започнете да пишете"
-                value={draft.city}
-                error={errors.city}
-                status={cityStatus}
-                loadingText="Търсим града…"
-                showEmpty={cityStatus === "ready" && draft.city.trim().length >= 2 && !cityChosen && cityHits.length === 0}
-                onChange={(city) => patch(city.trim() === settledCityRef.current ? { city } : { city, officeCode: "" })}
-                suggestions={cityChosen
-                  ? []
-                  : cityHits.map((city) => ({
-                      key: city.name,
-                      title: city.name,
-                      detail: [city.region !== city.name ? city.region : "", city.postCode].filter(Boolean).join(" · "),
-                    }))}
-                onPick={(city) => {
-                  settledCityRef.current = city;
-                  setSettledCity(city);
-                  setCityStatus("ready");
-                  patch({ city });
-                }}
-              />
-              {draft.delivery === "address" ? (
-                <ComboField
-                  label="Адрес"
-                  name="address"
-                  autoComplete="street-address"
-                  placeholder={cityChosen ? "Улица и номер" : "Първо изберете град"}
-                  value={draft.address}
-                  error={errors.address}
-                  disabled={!cityChosen}
-                  status={streetStatus}
-                  loadingText="Търсим адреса…"
-                  showEmpty={streetStatus === "ready" && draft.address.trim().length >= 2 && !/\d/.test(draft.address) && streetHits.length === 0}
-                  onChange={(address) => patch({ address })}
-                  suggestions={streetHits
-                    .filter((street) => street !== draft.address.trim())
-                    .map((street) => ({ key: street, title: street }))}
-                  onPick={(address) => patch({ address: `${address} ` })}
-                />
-              ) : (
-                <OfficePicker
-                  cityChosen={cityChosen}
-                  offices={offices}
-                  status={officesStatus}
-                  query={officeQuery}
-                  selectedCode={draft.officeCode}
-                  error={errors.office}
-                  onQuery={setOfficeQuery}
-                  onSelect={(officeCode) => patch({ officeCode })}
-                  onRetry={() => setOfficeRetry((value) => value + 1)}
-                />
-              )}
-            </div>
-            {shippingStatus === "error" && shippingNote ? (
-              <p className="mt-3 text-[12px] text-ink" role="alert">
-                {shippingNote}
-              </p>
-            ) : null}
-          </fieldset>
+              <section>
+                <h2 className="mb-3 text-[15px] font-semibold">Изберете начин за доставка</h2>
+                <div className="flex gap-1.5">
+                  {([
+                    ["econt", "Еконт"],
+                    ["boxnow", "BOX NOW"],
+                  ] as const).map(([id, label]) => {
+                    const selected = draft.courier === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-label={label}
+                        aria-pressed={selected}
+                        onClick={() => {
+                          if (id === draft.courier) return;
+                          setPicked(null);
+                          patch(
+                            id === "boxnow"
+                              ? { courier: "boxnow", delivery: "locker", officeCode: "", payment: "card" }
+                              : { courier: "econt", delivery: "office", officeCode: "" },
+                          );
+                          setErrors((prev) => ({ ...prev, office: undefined, address: undefined, city: undefined }));
+                        }}
+                        className={`flex min-h-16 flex-1 flex-col overflow-hidden rounded-[14px] border ${
+                          selected ? "border-clay bg-[#f3eee6]" : "border-line bg-paper"
+                        }`}
+                      >
+                        {id === "boxnow" ? (
+                          <span className="bg-[#173B2C] px-1 py-1 text-center text-[10px] font-extrabold leading-none text-white">
+                            Безплатна доставка
+                          </span>
+                        ) : null}
+                        <span className="flex flex-1 items-center justify-center px-2 py-2">
+                          <img
+                            src={publicPath(id === "boxnow" ? "/images/boxnow-logo.svg" : "/images/econt-logo.svg")}
+                            alt=""
+                            className={id === "boxnow" ? "h-8 w-auto" : "h-6 w-auto"}
+                          />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {draft.courier === "econt" ? (
+                  <div className="mt-3 flex gap-1.5">
+                    {([
+                      ["office", "До офис"],
+                      ["locker", "До автомат"],
+                      ["address", "До адрес"],
+                    ] as const).map(([mode, label]) => {
+                      const selected = draft.delivery === mode;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => {
+                            if (mode === draft.delivery) return;
+                            setPicked(null);
+                            patch({ delivery: mode, officeCode: "" });
+                            setErrors((prev) => ({ ...prev, office: undefined, address: undefined }));
+                          }}
+                          className={`min-h-10 flex-1 rounded-full border px-2 text-[13px] font-semibold ${
+                            selected ? "border-clay bg-clay text-paper" : "border-line bg-paper text-ink"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                <div className="mt-3 rounded-[14px] border border-line p-3">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <img
+                        src={publicPath(draft.courier === "boxnow" ? "/images/boxnow-logo.svg" : "/images/econt-logo.svg")}
+                        alt={draft.courier === "boxnow" ? "BOX NOW" : "Еконт"}
+                        className={`w-auto shrink-0 ${draft.courier === "boxnow" ? "h-7" : "h-[22px]"}`}
+                      />
+                      <p className="text-sm font-semibold leading-tight">
+                        {draft.courier === "boxnow"
+                          ? "До автомат с BOX NOW"
+                          : draft.delivery === "locker"
+                            ? "До автомат с Еконт"
+                            : draft.delivery === "office"
+                              ? "До офис с Еконт"
+                              : "До адрес с Еконт"}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-[15px] font-semibold tabular-nums">
+                      {draft.courier === "boxnow"
+                        ? draft.officeCode
+                          ? "Безплатна"
+                          : "след автомат"
+                        : !cityChosen
+                          ? "след град"
+                          : shippingStatus === "loading"
+                            ? "смятаме…"
+                            : shipping != null
+                              ? formatPrice(shipping)
+                              : "—"}
+                    </p>
+                  </div>
+                  <div className="grid gap-3">
+                    {draft.delivery === "address" ? (
+                      <>
+                        <ComboField
+                          label="Град"
+                          name="city"
+                          autoComplete="address-level2"
+                          placeholder="Започнете да пишете"
+                          value={draft.city}
+                          error={errors.city}
+                          status={cityStatus}
+                          loadingText="Търсим града…"
+                          showEmpty={cityStatus === "ready" && draft.city.trim().length >= 2 && !cityChosen && cityHits.length === 0}
+                          onChange={(city) => patch(city.trim() === settledCityRef.current ? { city } : { city, officeCode: "" })}
+                          suggestions={cityChosen
+                            ? []
+                            : cityHits.map((city) => ({
+                                key: city.name,
+                                title: city.name,
+                                detail: [city.region !== city.name ? city.region : "", city.postCode].filter(Boolean).join(" · "),
+                              }))}
+                          onPick={(city) => {
+                            settledCityRef.current = city;
+                            setSettledCity(city);
+                            setCityStatus("ready");
+                            patch({ city });
+                          }}
+                        />
+                        <ComboField
+                          label="Адрес"
+                          name="address"
+                          autoComplete="street-address"
+                          placeholder={cityChosen ? "Улица и номер" : "Първо изберете град"}
+                          value={draft.address}
+                          error={errors.address}
+                          disabled={!cityChosen}
+                          status={streetStatus}
+                          loadingText="Търсим адреса…"
+                          showEmpty={streetStatus === "ready" && draft.address.trim().length >= 2 && !/\d/.test(draft.address) && streetHits.length === 0}
+                          onChange={(address) => patch({ address })}
+                          suggestions={streetHits
+                            .filter((street) => street !== draft.address.trim())
+                            .map((street) => ({ key: street, title: street }))}
+                          onPick={(address) => patch({ address: `${address} ` })}
+                        />
+                      </>
+                    ) : (
+                      <OfficeLocator
+                        courier={draft.courier}
+                        mode={draft.delivery === "locker" ? "locker" : "office"}
+                        cityOffices={draft.courier === "boxnow" ? [] : offices}
+                        selectedCode={draft.officeCode}
+                        selectedOffice={picked}
+                        error={errors.office}
+                        onSelect={(office) => {
+                          const city = office.city || "";
+                          settledCityRef.current = city;
+                          setSettledCity(city);
+                          setCityStatus("ready");
+                          setPicked(office);
+                          patch({
+                            city,
+                            officeCode: office.code,
+                            delivery: draft.courier === "boxnow" || isLockerPoint(office) ? "locker" : "office",
+                          });
+                          setErrors((prev) => ({ ...prev, office: undefined, city: undefined }));
+                        }}
+                      />
+                    )}
+                  </div>
+                </div>
+                {shippingStatus === "error" && shippingNote ? (
+                  <p className="mt-2 text-xs font-medium text-[#b42318]" role="alert">
+                    {shippingNote}{" "}
+                    <button type="button" className="font-semibold text-accent underline underline-offset-2" onClick={() => setQuoteAttempt((value) => value + 1)}>
+                      Опитайте пак
+                    </button>
+                  </p>
+                ) : null}
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    className="text-[13px] font-medium text-accent underline-offset-2 hover:underline"
+                    onClick={() => setNoteOpen((open) => !open)}
+                  >
+                    {noteOpen ? "Скрий бележката" : "Добави бележка за доставка"}
+                  </button>
+                  {noteOpen ? (
+                    <label className="mt-3 block">
+                      <span className="text-xs font-medium text-ink-soft">Бележка</span>
+                      <textarea
+                        name="note"
+                        rows={2}
+                        value={draft.note}
+                        onChange={(event) => patch({ note: event.target.value })}
+                        className={`${fieldClass} border-line`}
+                        placeholder="По желание"
+                      />
+                    </label>
+                  ) : null}
+                </div>
+              </section>
 
-          <fieldset className="mt-6 lg:mt-8">
-            <legend className="font-display text-2xl tracking-tight">Плащане</legend>
-            <div className="mt-4 overflow-hidden rounded-xl border border-line">
-              <Choice
-                name="payment"
-                checked={draft.payment === "card"}
-                onChange={() => patch({ payment: "card" })}
-                title="С карта"
-                detail="Продължавате към сигурно плащане"
-              />
-              <div className="border-t border-line">
-                <Choice
-                  name="payment"
-                  checked={draft.payment === "cod"}
-                  onChange={() => patch({ payment: "cod" })}
-                  title="Наложен платеж"
-                  detail="Плащате на куриера"
-                />
-              </div>
-            </div>
-          </fieldset>
+              <section>
+                <h2 className="mb-3 text-[15px] font-semibold">Начин на плащане</h2>
+                <div className="space-y-2">
+                  <PayOption
+                    selected={draft.payment === "card"}
+                    title="Карта"
+                    detail="През сигурно плащане"
+                    icon="card"
+                    onSelect={() => patch({ payment: "card" })}
+                  />
+                  <PayOption
+                    selected={draft.payment === "cod"}
+                    disabled={draft.courier === "boxnow"}
+                    title="Наложен платеж"
+                    detail={draft.courier === "boxnow" ? "Само с карта при BOX NOW. При Еконт може наложен платеж." : "Плащате на куриера"}
+                    icon="truck"
+                    onSelect={() => patch({ payment: "cod" })}
+                  />
+                </div>
+              </section>
 
-          {noteOpen ? (
-            <label className="mt-8 block">
-              <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-mute">Бележка</span>
-              <textarea
-                name="note"
-                rows={3}
-                value={draft.note}
-                onChange={(event) => patch({ note: event.target.value })}
-                className={`${fieldClass} border-line`}
-                placeholder="По желание"
-              />
-            </label>
-          ) : (
-            <button
-              type="button"
-              className="mt-6 text-[12px] uppercase tracking-[0.14em] text-mute underline decoration-ink/20 underline-offset-4 lg:mt-8"
-              onClick={() => setNoteOpen(true)}
-            >
-              Добави бележка
-            </button>
-          )}
-
-          <div id="field-terms" className="mt-6 scroll-mb-36 lg:mt-8">
-            <div
-              className={`flex items-start gap-3 rounded-xl border px-4 py-3.5 ${
-                termsError ? "border-[#b42318] bg-[#fdf2f2]" : accepted ? "border-clay bg-[#f3eee6]" : "border-line"
-              }`}
-            >
-              <input
-                id="accept-terms"
-                type="checkbox"
-                checked={accepted}
-                aria-invalid={termsError ? true : undefined}
-                aria-describedby={termsError ? "terms-error" : undefined}
-                aria-label="Приемам общите условия, политиката за поверителност и условията за доставка и връщане"
-                onChange={(event) => {
-                  setAccepted(event.target.checked);
-                  if (event.target.checked) setTermsError("");
-                }}
-                className="sr-only"
-              />
-              <label
-                htmlFor="accept-terms"
-                className={`mt-0.5 grid h-[18px] w-[18px] shrink-0 cursor-pointer place-items-center rounded border ${
-                  termsError ? "border-[#b42318]" : accepted ? "border-clay bg-clay" : "border-ink/25"
-                }`}
-              >
-                <span className={`mb-0.5 h-2 w-1.5 rotate-45 border-b-2 border-r-2 border-paper ${accepted ? "opacity-100" : "opacity-0"}`} />
-              </label>
-              <p className={`text-sm font-light leading-relaxed ${termsError ? "text-[#b42318]" : "text-ink-soft"}`}>
-                <label htmlFor="accept-terms" className="cursor-pointer">
-                  Приемам{" "}
-                </label>
-                <Link href="/obshti-uslovia" target="_blank" className={`underline underline-offset-4 ${termsError ? "text-[#b42318] decoration-[#b42318]/40" : "text-ink decoration-ink/20"}`}>
-                  общите условия
-                </Link>
-                <label htmlFor="accept-terms" className="cursor-pointer">
-                  ,{" "}
-                </label>
-                <Link href="/poveritelnost" target="_blank" className={`underline underline-offset-4 ${termsError ? "text-[#b42318] decoration-[#b42318]/40" : "text-ink decoration-ink/20"}`}>
-                  политиката за поверителност
-                </Link>
-                <label htmlFor="accept-terms" className="cursor-pointer">
-                  {" "}
-                  и{" "}
-                </label>
-                <Link href="/dostavka" target="_blank" className={`underline underline-offset-4 ${termsError ? "text-[#b42318] decoration-[#b42318]/40" : "text-ink decoration-ink/20"}`}>
-                  условията за доставка и връщане
-                </Link>
-                .
-              </p>
+              <section>
+                <div id="field-terms" className="mb-4 flex items-start gap-2.5">
+                  <input
+                    id="checkout-terms"
+                    type="checkbox"
+                    checked={accepted}
+                    aria-invalid={termsError ? true : undefined}
+                    aria-describedby={termsError ? "terms-error" : undefined}
+                    onChange={(event) => {
+                      setAccepted(event.target.checked);
+                      if (event.target.checked) setTermsError("");
+                    }}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-line accent-clay"
+                  />
+                  <label htmlFor="checkout-terms" className={`text-[13px] leading-snug ${termsError ? "text-[#b42318]" : "text-ink"}`}>
+                    Приемам{" "}
+                    <Link href="/obshti-uslovia" target="_blank" className="font-semibold text-accent underline-offset-2 hover:underline">
+                      общите условия
+                    </Link>
+                    ,{" "}
+                    <Link href="/poveritelnost" target="_blank" className="font-semibold text-accent underline-offset-2 hover:underline">
+                      политиката за поверителност
+                    </Link>{" "}
+                    и{" "}
+                    <Link href="/dostavka" target="_blank" className="font-semibold text-accent underline-offset-2 hover:underline">
+                      условията за доставка и връщане
+                    </Link>
+                    .
+                  </label>
+                </div>
+                {termsError ? (
+                  <p id="terms-error" className="mb-3 text-xs font-semibold text-[#b42318]" role="alert">
+                    {termsError}
+                  </p>
+                ) : null}
+                <button
+                  type="submit"
+                  disabled={sending || shippingStatus === "loading"}
+                  aria-busy={sending || shippingStatus === "loading" || undefined}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-clay text-[15px] font-semibold text-paper transition hover:bg-ink disabled:opacity-60"
+                >
+                  {sending || shippingStatus === "loading" ? <SpinnerIcon /> : null}
+                  {actionLabel}
+                </button>
+                {payingByCard ? (
+                  <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-mute">
+                    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" aria-hidden>
+                      <rect x="5" y="11" width="14" height="9" rx="2" stroke="currentColor" strokeWidth="1.6" />
+                      <path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                    </svg>
+                    Всички плащания са защитени и криптирани
+                  </p>
+                ) : (
+                  <p className="mt-3 text-center text-[11px] text-mute">Плащате на куриера. В сумата влизат доставката и таксата за наложен платеж.</p>
+                )}
+                <p className="mt-4 text-center">
+                  <Link href="/karti" className="text-[13px] font-medium text-accent hover:underline">
+                    ‹ Обратно към картите
+                  </Link>
+                </p>
+              </section>
             </div>
-            {termsError ? (
-              <p id="terms-error" className="mt-2 text-[12px] text-[#b42318]" role="alert">
-                {termsError}
-              </p>
-            ) : null}
           </div>
-
-          <button
-            type="submit"
-            disabled={sending || shipping === null}
-            aria-busy={sending || undefined}
-            className="mt-8 hidden h-12 w-full items-center justify-center gap-2 rounded-lg bg-clay text-[11px] font-medium uppercase tracking-[0.2em] text-paper transition hover:bg-ink disabled:opacity-60 sm:w-auto sm:px-10 lg:flex"
-          >
-            {sending ? <SpinnerIcon /> : null}
-            {actionLabel}
-          </button>
-          <p className="mt-3 hidden text-[12px] font-light text-ink-soft lg:block">
-            {payingByCard
-              ? "След тази стъпка плащате с карта. Доставката е по тарифата на Еконт."
-              : "Плащате на куриера. Доставката е по тарифата на Еконт."}
-          </p>
         </form>
 
-        <aside className="hidden border-l border-line bg-[#f3eee6] lg:block">
-          <div className="sticky top-16 px-8 py-12">
-            <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-accent">Вашата поръчка</p>
-            <div className="mt-6">
-              <SummaryItems />
-            </div>
-            <div className="mt-6">
-              <PromoField
-                value={draft.promo}
-                quoting={quoting}
-                note={promoNote}
-                onChange={(promo) => patch({ promo })}
-                onApply={applyPromo}
-              />
-            </div>
-            <Totals discount={discount} subtotal={total} goods={goods} shipping={shipping} shippingStatus={shippingStatus} />
-          </div>
+        <aside className="sticky top-7 hidden w-[340px] shrink-0 rounded-[20px] border border-line bg-paper px-5 py-5 lg:block xl:w-[380px]">
+          {summary}
         </aside>
-      </div>
-
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
-        <button
-          type="submit"
-          form="checkout"
-          disabled={sending || shipping === null}
-          aria-busy={sending || undefined}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-clay px-4 text-[13px] font-medium uppercase tracking-[0.14em] text-paper transition hover:bg-ink disabled:opacity-60"
-        >
-          {sending ? <SpinnerIcon /> : null}
-          {actionLabel}
-        </button>
       </div>
     </div>
   );
@@ -838,16 +1045,21 @@ function Totals({
   subtotal,
   goods,
   shipping,
+  codFee,
   shippingStatus,
+  shippingPending = "след град",
 }: {
   discount: number;
   subtotal: number;
   goods: number;
   shipping: number | null;
+  codFee: number;
   shippingStatus: "idle" | "loading" | "ready" | "error";
+  shippingPending?: string;
 }) {
-  const delivery =
-    shippingStatus === "loading" ? "Изчисляване…" : shipping === null ? "След адрес" : formatPrice(shipping);
+  const pending = shippingStatus === "loading" ? "смятаме…" : shippingPending;
+  const shippingTotal = shipping === null ? null : cents(shipping);
+  const fee = shippingTotal === null ? 0 : Math.min(cents(codFee), shippingTotal);
   return (
     <div className="mt-6 space-y-2 border-t border-ink/10 pt-4 text-sm">
       <div className="flex items-baseline justify-between text-ink-soft">
@@ -857,19 +1069,29 @@ function Totals({
       {discount > 0 ? (
         <div className="flex items-baseline justify-between text-ink-soft">
           <span>Отстъпка −{discount}%</span>
-          <span className="tabular-nums">−{formatPrice(subtotal - goods)}</span>
+          <span className="tabular-nums">−{formatPrice(cents(subtotal - goods))}</span>
         </div>
       ) : null}
       <div className="flex items-baseline justify-between text-ink-soft">
         <span>Доставка</span>
-        <span className="tabular-nums">{delivery}</span>
+        <span className="tabular-nums">{shippingStatus === "loading" || shippingTotal === null ? pending : shippingTotal === 0 ? "Безплатна" : formatPrice(shippingTotal)}</span>
       </div>
+      {fee > 0 && shippingTotal !== null ? (
+        <div className="flex items-baseline justify-between text-mute">
+          <span>вкл. такса наложен платеж</span>
+          <span className="tabular-nums">{formatPrice(fee)}</span>
+        </div>
+      ) : null}
       <div className="flex items-baseline justify-between border-t border-ink/10 pt-3">
-        <span className="text-[11px] uppercase tracking-[0.16em] text-mute">Общо</span>
-        <span className="font-display text-3xl leading-none">{formatPrice(goods + (shipping ?? 0))}</span>
+        <span className="text-[15px] font-semibold">Общо</span>
+        <span className="text-[17px] font-semibold tabular-nums">{formatPrice(cents(goods + (shippingTotal ?? 0)))}</span>
       </div>
     </div>
   );
+}
+
+function cents(value: number) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
 function PromoField({
@@ -906,7 +1128,7 @@ function PromoField({
           type="button"
           onClick={onApply}
           disabled={quoting}
-          className="h-11 rounded-lg bg-clay px-4 text-[11px] uppercase tracking-[0.14em] text-paper disabled:opacity-60"
+          className="h-10 shrink-0 rounded-[10px] border border-line bg-paper px-4 text-sm font-semibold text-ink disabled:opacity-60"
         >
           {quoting ? "…" : "Приложи"}
         </button>
@@ -920,178 +1142,66 @@ function PromoField({
   );
 }
 
-function SummaryItems() {
-  const { items } = useCart();
+function OrderSummary({
+  discount,
+  subtotal,
+  goods,
+  shipping,
+  codFee,
+  shippingStatus,
+  shippingPending,
+  promo,
+  quoting,
+  promoNote,
+  hidePromo = false,
+  onPromo,
+  onApply,
+}: {
+  discount: number;
+  subtotal: number;
+  goods: number;
+  shipping: number | null;
+  codFee: number;
+  shippingStatus: "idle" | "loading" | "ready" | "error";
+  shippingPending?: string;
+  promo: string;
+  quoting: boolean;
+  promoNote: string;
+  hidePromo?: boolean;
+  onPromo: (value: string) => void;
+  onApply: () => void;
+}) {
   return (
-    <ul className="space-y-4">
-      {items.map((item) => (
-        <li key={item.id} className="flex gap-3">
-          <div className="relative h-16 w-14 shrink-0 bg-paper">
-            <Image src={item.image} alt="" fill className="object-contain" sizes="56px" />
-            <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-clay px-1 text-[10px] text-paper">
-              {item.quantity}
-            </span>
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="font-display text-lg leading-tight">{item.title}</p>
-            <p className="mt-1 text-[12px] font-light text-mute">Комплект</p>
-          </div>
-          <p className="text-sm tabular-nums">{formatPrice(item.price * item.quantity)}</p>
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-4">
+      <p className="text-base font-semibold">Вашата поръчка</p>
+      <SummaryItems />
+      {hidePromo ? null : <PromoField value={promo} quoting={quoting} note={promoNote} onChange={onPromo} onApply={onApply} />}
+      <Totals discount={discount} subtotal={subtotal} goods={goods} shipping={shipping} codFee={codFee} shippingStatus={shippingStatus} shippingPending={shippingPending} />
+    </div>
   );
 }
 
-function OfficePicker({
-  cityChosen,
-  offices,
-  status,
-  query,
-  selectedCode,
-  error,
-  onQuery,
-  onSelect,
-  onRetry,
-}: {
-  cityChosen: boolean;
-  offices: Office[];
-  status: "idle" | "loading" | "ready" | "error";
-  query: string;
-  selectedCode: string;
-  error?: string;
-  onQuery: (value: string) => void;
-  onSelect: (code: string) => void;
-  onRetry: () => void;
-}) {
-  const [kind, setKind] = useState<string>("all");
-  const [menu, setMenu] = useState(false);
-  const blurTimer = useRef<number | null>(null);
-  const selected = offices.find((office) => office.code === selectedCode);
-  const present = (["office", "aps", "drive", "mps"] as const).filter((id) => offices.some((office) => (office.kind || "office") === id));
-  const activeKind = kind !== "all" && !present.includes(kind as (typeof present)[number]) ? "all" : kind;
-  const pool = activeKind === "all" ? offices : offices.filter((office) => (office.kind || "office") === activeKind);
-  const needle = query.trim().toLocaleLowerCase("bg");
-  const matches = needle
-    ? pool.filter((office) => `${office.name} ${office.address ?? ""}`.toLocaleLowerCase("bg").includes(needle))
-    : pool;
-  const visible = matches.slice(0, 6);
-
+function SummaryItems() {
+  const { items } = useCart();
   return (
-    <div id="field-office" className="relative">
-      <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-mute">Място за получаване</span>
-      {selected ? (
-        <div className="mt-1.5 flex items-start justify-between gap-3 rounded-xl border border-clay bg-paper-2 px-3 py-3">
-          <span className="min-w-0">
-            <span className="block text-sm text-ink">{selected.name}</span>
-            <span className="mt-1 block text-[12px] font-light leading-relaxed text-ink-soft">{pointDetail(selected)}</span>
-          </span>
-          <button
-            type="button"
-            className="shrink-0 text-[12px] text-mute underline decoration-ink/20 underline-offset-4"
-            onClick={() => onSelect("")}
-          >
-            Промени
-          </button>
-        </div>
-      ) : (
-        <>
-          <div className="relative">
-            <input
-              value={query}
-              onChange={(event) => onQuery(event.target.value)}
-              onFocus={() => {
-                if (blurTimer.current) window.clearTimeout(blurTimer.current);
-                setMenu(true);
-              }}
-              onBlur={() => {
-                blurTimer.current = window.setTimeout(() => setMenu(false), 120);
-              }}
-              placeholder={
-                !cityChosen ? "Първо изберете град" : status === "loading" ? "Зареждаме пунктовете…" : "Търси офис, еконтомат или драйв"
-              }
-              disabled={!cityChosen || status !== "ready"}
-              aria-invalid={error ? true : undefined}
-              aria-busy={status === "loading" || undefined}
-              aria-expanded={menu}
-              className={`${fieldClass} ${error ? "border-accent" : "border-line"} disabled:cursor-not-allowed disabled:opacity-60 ${status === "loading" ? "pr-10" : ""}`}
-            />
-            {status === "loading" ? <FieldSpinner label="Зареждаме пунктовете…" /> : null}
-          {menu && status === "ready" ? (
-            <div className="absolute left-0 right-0 top-full z-[45] mt-1 overflow-hidden rounded-xl border border-line bg-paper shadow-[0_18px_40px_-24px_rgba(78,69,62,0.55)]">
-              {present.length > 1 ? (
-                <div className="flex gap-1 border-b border-line px-2 py-2">
-                  {[{ id: "all", label: "Всички" }, ...present.map((id) => ({ id, label: kindLabel(id) }))].map((filter) => (
-                    <button
-                      key={filter.id}
-                      type="button"
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        setKind(filter.id);
-                      }}
-                      className={`rounded-full px-3 py-1 text-[11px] ${
-                        activeKind === filter.id ? "bg-clay text-paper" : "text-mute hover:bg-paper-2"
-                      }`}
-                    >
-                      {filter.label}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              {visible.length > 0 ? (
-                <ul className="max-h-[min(16rem,42svh)] overflow-auto py-1">
-                  {visible.map((office) => (
-                    <li key={office.code}>
-                      <button
-                        type="button"
-                        className="w-full px-3 py-2.5 text-left hover:bg-paper-2"
-                        onMouseDown={(event) => {
-                          event.preventDefault();
-                          onSelect(office.code);
-                          setMenu(false);
-                        }}
-                      >
-                        <span className="block text-sm text-ink">{office.name}</span>
-                        <span className="mt-0.5 block text-[12px] font-light text-ink-soft">{pointDetail(office)}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="px-3 py-3 text-[12px] text-ink-soft">Няма съвпадение.</p>
-              )}
-              {matches.length > visible.length ? (
-                <p className="border-t border-line px-3 py-2 text-[12px] font-light text-ink-soft">
-                  Още {matches.length - visible.length}. Продължете да пишете.
-                </p>
-              ) : null}
+    <ul className="space-y-3">
+      {items.map((item) => (
+        <li key={item.id} className="flex items-center gap-3">
+          <div className="relative h-[52px] w-[52px] shrink-0">
+            <div className="h-full w-full overflow-hidden rounded-md border border-line bg-paper">
+              <Image src={item.image} alt="" fill className="object-contain p-1" sizes="52px" />
             </div>
-          ) : null}
+            <span className="absolute -right-1.5 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-ink/85 px-1 text-[11px] font-semibold text-paper">
+              {item.quantity}
+            </span>
           </div>
-          {status === "loading" ? (
-            <p className="mt-1 text-[12px] text-ink-soft" role="status">
-              Зареждаме пунктовете…
-            </p>
-          ) : null}
-        </>
-      )}
-      {error ? <span className="mt-1 block text-[12px] text-ink">{error}</span> : null}
-      {status === "error" ? (
-        <button
-          type="button"
-          className="mt-2 text-[12px] text-ink underline decoration-accent/60 underline-offset-4"
-          onClick={onRetry}
-        >
-          Еконт не отговори. Опитайте пак.
-        </button>
-      ) : null}
-      {status === "ready" && offices.length === 0 ? (
-        <span className="mt-1 block text-[12px] text-ink-soft">Няма пункт на Еконт за този град.</span>
-      ) : null}
-      {!cityChosen && status !== "loading" ? (
-        <span className="mt-1 block text-[12px] font-light text-ink-soft">Първо изберете град от списъка.</span>
-      ) : null}
-    </div>
+          <div className="min-w-0 flex-1 pr-1">
+            <p className="text-[13px] font-medium leading-snug">{item.title}</p>
+          </div>
+          <p className="shrink-0 text-[13px] font-semibold tabular-nums">{formatPrice(item.price * item.quantity)}</p>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -1156,7 +1266,7 @@ function ComboField({
   }, [hasMenu, suggestions, value]);
   return (
     <div className="relative" id={`field-${name}`}>
-      <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-mute">{label}</span>
+      <span className="text-xs font-medium text-ink-soft">{label}</span>
       <div className="relative">
         <input
           ref={inputRef}
@@ -1223,91 +1333,105 @@ function ComboField({
   );
 }
 
-function kindLabel(kind: string) {
-  if (kind === "aps") return "Еконтомат";
-  if (kind === "drive") return "Еконт Драйв";
-  if (kind === "mps") return "Мобилен офис";
-  return "Офис";
-}
-
-function pointDetail(office: Office) {
-  return [kindLabel(office.kind || "office"), office.address, office.hours].filter(Boolean).join(" · ");
-}
-
-function Choice({
-  name,
-  checked,
-  onChange,
+function PayOption({
+  selected,
+  disabled = false,
   title,
   detail,
-  price,
+  icon,
+  onSelect,
 }: {
-  name: string;
-  checked: boolean;
-  onChange: () => void;
+  selected: boolean;
+  disabled?: boolean;
   title: string;
   detail: string;
-  price?: string;
+  icon: "card" | "truck";
+  onSelect: () => void;
 }) {
   return (
-    <label className={`flex cursor-pointer items-center gap-3 px-4 py-3.5 ${checked ? "bg-[#f3eee6]" : "bg-paper"}`}>
-      <span className={`grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border ${checked ? "border-clay" : "border-ink/25"}`}>
-        <span className={`h-2 w-2 rounded-full bg-clay ${checked ? "opacity-100" : "opacity-0"}`} />
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => {
+        if (!disabled) onSelect();
+      }}
+      className={`flex min-h-12 w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left disabled:cursor-not-allowed disabled:opacity-60 ${
+        selected ? "border-clay bg-[#f3eee6]" : "border-line bg-paper"
+      }`}
+    >
+      <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 ${selected ? "border-clay" : "border-ink/25"}`}>
+        <span className={`h-1.5 w-1.5 rounded-full bg-clay ${selected ? "opacity-100" : "opacity-0"}`} />
       </span>
-      <input type="radio" name={name} checked={checked} onChange={onChange} className="sr-only" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm text-ink">{title}</span>
-        <span className="mt-0.5 block text-[12px] font-light text-ink-soft">{detail}</span>
+      {icon === "card" ? (
+        <svg viewBox="0 0 24 24" className={`h-[18px] w-[18px] shrink-0 ${selected ? "text-clay" : "text-mute"}`} fill="none" aria-hidden>
+          <rect x="3" y="6" width="18" height="12" rx="2" stroke="currentColor" strokeWidth="1.6" />
+          <path d="M3 10h18" stroke="currentColor" strokeWidth="1.6" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" className={`h-[18px] w-[18px] shrink-0 ${selected ? "text-clay" : "text-mute"}`} fill="none" aria-hidden>
+          <path d="M3 7h11v8H3zM14 10h4l3 3v2h-7" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+          <circle cx="7" cy="17.5" r="1.5" stroke="currentColor" strokeWidth="1.6" />
+          <circle cx="17" cy="17.5" r="1.5" stroke="currentColor" strokeWidth="1.6" />
+        </svg>
+      )}
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold leading-tight">{title}</span>
+        <span className="mt-0.5 block text-xs leading-tight text-ink-soft">{detail}</span>
       </span>
-      {price ? <span className="shrink-0 text-sm tabular-nums">{price}</span> : null}
-    </label>
+    </button>
   );
 }
 
 function Field({
+  id,
   label,
   name,
   type = "text",
   inputMode,
   autoComplete,
   placeholder,
+  prefix,
   className = "",
   value,
   error,
-  list,
   onChange,
 }: {
+  id?: string;
   label: string;
   name: FieldName;
   type?: string;
   inputMode?: "tel" | "email" | "text";
   autoComplete?: string;
   placeholder?: string;
+  prefix?: string;
   className?: string;
   value: string;
   error?: string;
-  list?: string;
   onChange: (value: string) => void;
 }) {
   return (
     <label className={`block ${className}`} id={`field-${name}`}>
-      <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-mute">{label}</span>
-      <input
-        type={type}
-        name={name}
-        inputMode={inputMode}
-        autoComplete={autoComplete}
-        placeholder={placeholder}
-        value={value}
-        list={list}
-        spellCheck={type === "email" ? false : undefined}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${name}-error` : undefined}
-        onChange={(event) => onChange(event.target.value)}
-        className={`${fieldClass} ${error ? "border-accent" : "border-line"}`}
-      />
+      <span className="text-xs font-medium text-ink-soft">{label}</span>
+      <span className="relative mt-1.5 block">
+        {prefix ? <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base font-semibold text-ink">{prefix}</span> : null}
+        <input
+          id={id}
+          type={type}
+          name={name}
+          inputMode={inputMode}
+          autoComplete={autoComplete}
+          placeholder={placeholder}
+          value={value}
+          spellCheck={type === "email" ? false : undefined}
+          autoCapitalize={type === "email" ? "none" : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${name}-error` : undefined}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${fieldClass} mt-0 ${prefix ? "pl-16" : ""} ${error ? "border-[#b42318]" : "border-line"}`}
+        />
+      </span>
       {error ? (
-        <span id={`${name}-error`} className="mt-1 block text-[12px] text-ink">
+        <span id={`${name}-error`} className="mt-1 block text-xs text-[#b42318]">
           {error}
         </span>
       ) : null}
@@ -1315,24 +1439,17 @@ function Field({
   );
 }
 
-function validate(customer: OrderCustomer, delivery: Delivery, office: Office | undefined) {
+function validate(customer: OrderCustomer, delivery: Delivery, office: Office | undefined, boxnow = false) {
   const problems: Partial<Record<FieldName, string>> = {};
   if (!customer.name) problems.name = "Напишете име и фамилия.";
-  if (customer.phone.replace(/\D/g, "").length < 8) problems.phone = "Въведете телефон за връзка.";
+  const digits = phoneDigits(customer.phone);
+  if (digits.length < 8 || digits.length > 9) problems.phone = "Въведете валиден номер след +359.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) problems.email = "Въведете валиден имейл.";
-  if (!customer.city) problems.city = "Напишете град.";
+  if (delivery === "address" && !customer.city) problems.city = "Напишете град.";
   if (delivery === "address" && !customer.address) problems.address = "Напишете адрес.";
-  if (delivery === "office" && !office) problems.office = "Изберете офис или еконтомат.";
+  if (delivery === "locker" && !office) problems.office = boxnow ? "Изберете автомат на BOX NOW." : "Изберете еконтомат.";
+  if (delivery === "office" && !office) problems.office = "Изберете офис.";
   return problems;
-}
-
-function orderLines(items: CartItem[]) {
-  return items.map((item) => ({
-    productId: item.id === product.id ? 1 : 0,
-    title: item.title,
-    price: item.price,
-    quantity: item.quantity,
-  }));
 }
 
 function readDraft(): Draft | null {
@@ -1348,8 +1465,9 @@ function readDraft(): Draft | null {
       address: text(parsed.address),
       note: text(parsed.note),
       officeCode: text(parsed.officeCode),
-      delivery: parsed.delivery === "office" ? "office" : "address",
-      payment: parsed.payment === "cod" ? "cod" : "card",
+      courier: parsed.courier === "boxnow" ? "boxnow" : "econt",
+      delivery: parsed.courier === "boxnow" ? "locker" : parsed.delivery === "locker" ? "locker" : parsed.delivery === "office" ? "office" : "address",
+      payment: parsed.courier === "boxnow" || parsed.payment !== "cod" ? "card" : "cod",
       promo: text(parsed.promo).toUpperCase(),
     };
   } catch {

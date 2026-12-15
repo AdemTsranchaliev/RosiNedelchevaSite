@@ -2,9 +2,13 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import { FreeBoxNowNote } from "@/components/FreeBoxNowNote";
 import { ProductBuyPanel } from "@/components/ProductBuyPanel";
 import { onConsentChange, readTrackingConsent } from "@/lib/consent";
-import { formatPrice, product, sections } from "@/lib/content";
+import { useCatalog } from "@/lib/catalog";
+import { SalePrice } from "@/components/SalePrice";
+import { product, sections } from "@/lib/content";
+import { saleAmount, useOffers } from "@/lib/offers";
 import { trackViewItem } from "@/lib/tracking";
 import { useCart } from "./CartProvider";
 
@@ -29,7 +33,11 @@ export function ProductShowcase() {
   const [active, setActive] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
   const [reduceMotion, setReduceMotion] = useState(false);
-  const viewed = useRef(false);
+  const viewed = useRef<"open" | "partial" | "done">("open");
+  const catalog = useCatalog();
+  const offers = useOffers();
+  const offer = offers?.offer ?? null;
+  const price = offer ? saleAmount(catalog.price, offer.percent) : catalog.price;
   const shown = sections[hover ?? active];
   const current = sections[active];
   const sample = sampleOf(current);
@@ -37,20 +45,44 @@ export function ProductShowcase() {
 
   useEffect(() => {
     const send = () => {
-      if (viewed.current) return;
+      if (viewed.current === "done") return;
       const consent = readTrackingConsent();
       if (!consent?.analytics && !consent?.marketing) return;
-      viewed.current = true;
-      trackViewItem({
-        id: product.id,
-        name: product.title,
-        price: product.price,
-        quantity: 1,
-      });
+      if (viewed.current === "partial" && !consent.marketing) return;
+      const pixelOnly = viewed.current === "partial";
+      const sentPixel = trackViewItem(
+        {
+          id: product.id,
+          name: product.title,
+          price,
+          quantity: 1,
+        },
+        { pixelOnly },
+      );
+      viewed.current = sentPixel ? "done" : "partial";
     };
+    if (!catalog.ready || !offers) return;
     send();
     return onConsentChange(send);
-  }, []);
+  }, [catalog.ready, offers, price]);
+
+  useEffect(() => {
+    if (!catalog.ready || !offers) return;
+    const node = document.getElementById("product-jsonld");
+    if (!node?.textContent) return;
+    try {
+      const data = JSON.parse(node.textContent) as { offers?: Record<string, string> };
+      data.offers = {
+        "@type": "Offer",
+        priceCurrency: "EUR",
+        price: price.toFixed(2),
+        availability: "https://schema.org/InStock",
+      };
+      node.textContent = JSON.stringify(data);
+    } catch {
+      /* keep the original schema */
+    }
+  }, [catalog.ready, offers, price]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -250,6 +282,7 @@ export function ProductShowcase() {
 
 function StickyBuy() {
   const { addItem } = useCart();
+  const catalog = useCatalog();
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -272,8 +305,10 @@ function StickyBuy() {
     >
       <div className="mx-auto flex max-w-lg items-center justify-between gap-4">
         <div>
-          <p className="font-display text-2xl leading-none tracking-tight">{formatPrice(product.price)}</p>
-          <p className="mt-1 text-[11px] font-light text-ink-soft">Вкл. ДДС</p>
+          <SalePrice price={catalog.price} className="font-display text-2xl leading-none tracking-tight" />
+          <div className="mt-1">
+            <FreeBoxNowNote compact />
+          </div>
         </div>
         <button
           type="button"

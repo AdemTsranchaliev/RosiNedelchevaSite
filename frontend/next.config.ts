@@ -17,8 +17,15 @@ const nextConfig: NextConfig = {
   assetPrefix: basePath || undefined,
   env: {
     NEXT_PUBLIC_BASE_PATH: basePath,
+    NEXT_PUBLIC_GTM_ID: process.env.NEXT_PUBLIC_GTM_ID?.trim() || "GTM-WZT3CPTV",
+    NEXT_PUBLIC_TAGS_IN_GTM: process.env.NEXT_PUBLIC_TAGS_IN_GTM || "true",
   },
   trailingSlash: true,
+  async rewrites() {
+    if (staticExport) return [];
+    const api = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") || "http://localhost:5080";
+    return [{ source: "/uploads/:path*", destination: `${api}/uploads/:path*` }];
+  },
 };
 
 export default nextConfig;

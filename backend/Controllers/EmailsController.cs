@@ -24,7 +24,7 @@ public class EmailsController : ControllerBase
     public ActionResult Catalog() => Ok(new
     {
         configured = _mail.IsConfigured,
-        from = _configuration["Mail:From"] ?? "DoNotReply@rosinedelcheva.com",
+        from = _configuration["Mail:From"] ?? "rosi@rosinedelcheva.com",
         templates = _templates.Catalog()
     });
 
@@ -38,7 +38,7 @@ public class EmailsController : ControllerBase
         }
 
         var info = _templates.Catalog().First(item => item.Id == id);
-        return Ok(new { info.Id, info.Group, info.Name, info.Description, email.Subject, email.Html });
+        return Ok(new { info.Id, info.Group, info.Name, info.Description, email.Subject, Html = EmailAssets.ForBrowser(email.Html) });
     }
 
     [HttpPost("{id}/test")]

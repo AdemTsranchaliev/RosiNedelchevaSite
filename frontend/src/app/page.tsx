@@ -73,7 +73,7 @@ export default function HomePage() {
         <div className="grid lg:min-h-[calc(100svh-4.25rem)] lg:grid-cols-2">
           <div className="order-2 flex flex-col justify-center px-5 pb-10 pt-1 sm:px-12 sm:py-14 lg:order-1 lg:px-16 lg:py-16 xl:px-20">
             <p className="animate-rise font-display text-[1.65rem] leading-snug tracking-tight sm:text-[2rem]">
-              А ако има и депресия?
+              Когато изгубиш себе си...
             </p>
             <p className="animate-rise d1 mt-4 text-[11px] font-medium uppercase tracking-[0.28em] text-accent sm:mt-5 sm:tracking-[0.32em]">
               Терапевтични карти
@@ -287,19 +287,13 @@ export default function HomePage() {
             >
               Подробно за картите
             </Link>
-            <div className="mt-8 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+            <div className="mt-8">
               <Link
                 href="/karti"
                 className="inline-flex h-12 items-center justify-center bg-paper px-8 text-[11px] font-medium uppercase tracking-[0.16em] text-ink transition hover:bg-card-gold sm:tracking-[0.2em]"
               >
                 Поръчай
               </Link>
-              <a
-                href={site.phoneHref}
-                className="inline-flex h-12 items-center justify-center border border-paper/40 px-8 text-[11px] font-medium uppercase tracking-[0.16em] text-paper transition hover:border-paper sm:tracking-[0.2em]"
-              >
-                {site.phone}
-              </a>
             </div>
           </div>
           <CardFan />

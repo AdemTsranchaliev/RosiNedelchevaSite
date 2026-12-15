@@ -41,7 +41,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     currentUser()
-      .then(setUser)
+      .then((person) => {
+        const token = readToken();
+        if (token) saveToken(token, person.role);
+        setUser(person);
+      })
       .catch(() => {
         clearToken();
         setUser(null);
@@ -51,14 +55,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const result = await loginRequest(email, password);
-    saveToken(result.token);
+    saveToken(result.token, result.user.role);
     setUser(result.user);
     return result.user;
   }, []);
 
   const register = useCallback(async (name: string, email: string, password: string) => {
     const result = await registerRequest(name, email, password);
-    saveToken(result.token);
+    saveToken(result.token, result.user.role);
     setUser(result.user);
     return result.user;
   }, []);

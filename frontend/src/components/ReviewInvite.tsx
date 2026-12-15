@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Loader, Spinner } from "@/components/Loader";
 import { api } from "@/lib/session";
 
 type Invite = {
@@ -95,7 +96,7 @@ export function ReviewInvite() {
             <p className="mt-4 text-[15px] font-light text-ink-soft">Поканата е за хора, които вече са получили комплекта.</p>
           </>
         ) : !invite ? (
-          <div className="mt-8 h-40" />
+          <Loader label="Зареждаме поканата…" className="justify-start py-10" />
         ) : done ? (
           <>
             <h1 className="mt-3 font-display text-4xl tracking-tight">Благодаря</h1>
@@ -158,7 +159,8 @@ export function ReviewInvite() {
                 ) : null}
               </div>
               {error ? <p className="text-sm text-accent">{error}</p> : null}
-              <button type="submit" disabled={busy} className="h-12 bg-clay px-8 text-[11px] font-medium uppercase tracking-[0.2em] text-paper disabled:opacity-60">
+              <button type="submit" disabled={busy} className="inline-flex h-12 items-center justify-center gap-2 bg-clay px-8 text-[11px] font-medium uppercase tracking-[0.2em] text-paper disabled:opacity-60">
+                {busy ? <Spinner className="h-4 w-4" /> : null}
                 {busy ? "Изпраща се…" : "Изпрати ревю"}
               </button>
             </form>

@@ -123,7 +123,6 @@ export function organizationGraph() {
         url: absoluteUrl("/"),
         logo: absoluteFile("/images/site/logo-rn.webp"),
         email: site.email,
-        telephone: "+359895563333",
         address: {
           "@type": "PostalAddress",
           streetAddress: "ул. „Хаджи Поптилев“ № 1, ет. 5, ап. 10",
@@ -140,7 +139,6 @@ export function organizationGraph() {
         url: absoluteUrl("/za-men/"),
         image: absoluteFile("/images/site/rosi-about.webp"),
         email: site.email,
-        telephone: "+359895563333",
         worksFor: { "@id": siteId("organization") },
         sameAs: socials.map((item) => item.href),
       },
@@ -172,6 +170,13 @@ export function productSchema() {
     ],
     brand: { "@type": "Brand", name: site.name },
     category: "Терапевтични карти",
+    offers: {
+      "@type": "Offer",
+      priceCurrency: "EUR",
+      price: product.price.toFixed(2),
+      availability: "https://schema.org/InStock",
+      url: absoluteUrl("/karti/"),
+    },
   };
 }
 
@@ -203,7 +208,7 @@ export function breadcrumbSchema(items: { name: string; path: string }[]) {
   };
 }
 
-export function articleSchema(post: BlogPost) {
+export function articleSchema(post: Pick<BlogPost, "slug" | "title" | "excerpt" | "date" | "image">) {
   return {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
@@ -219,7 +224,7 @@ export function articleSchema(post: BlogPost) {
   };
 }
 
-export function blogSchema() {
+export function blogSchema(posts: { slug: string; title: string; date: string }[] = blogPosts) {
   return {
     "@context": "https://schema.org",
     "@type": "Blog",
@@ -228,7 +233,7 @@ export function blogSchema() {
     url: absoluteUrl("/blog/"),
     inLanguage: "bg",
     publisher: { "@id": siteId("organization") },
-    blogPost: blogPosts.map((post) => ({
+    blogPost: posts.map((post) => ({
       "@type": "BlogPosting",
       headline: post.title,
       url: absoluteUrl(`/blog/${post.slug}/`),

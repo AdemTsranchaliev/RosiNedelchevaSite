@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { Loader, PageLoader } from "@/components/Loader";
 import { publicPath } from "@/lib/public-path";
 import { api } from "@/lib/session";
 
@@ -38,18 +39,36 @@ export default function ProfilePage() {
   const [orders, setOrders] = useState<ShopOrder[]>([]);
   const [invites, setInvites] = useState<ReviewInvite[]>([]);
   const [error, setError] = useState("");
+  const [loadingOrders, setLoadingOrders] = useState(true);
 
   useEffect(() => {
-    if (!ready || !user) return;
-    api<ShopOrder[]>("/api/orders/mine")
-      .then(setOrders)
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Поръчките не се заредиха."));
-    api<ReviewInvite[]>("/api/reviews/mine")
-      .then(setInvites)
-      .catch(() => setInvites([]));
+    if (!ready) return;
+    if (!user) {
+      setLoadingOrders(false);
+      return;
+    }
+    let active = true;
+    Promise.all([
+      api<ShopOrder[]>("/api/orders/mine"),
+      api<ReviewInvite[]>("/api/reviews/mine").catch(() => [] as ReviewInvite[]),
+    ])
+      .then(([nextOrders, nextInvites]) => {
+        if (!active) return;
+        setOrders(nextOrders);
+        setInvites(nextInvites);
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : "Поръчките не се заредиха.");
+      })
+      .finally(() => {
+        if (active) setLoadingOrders(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [ready, user]);
 
-  if (!ready) return <div className="bg-paper pt-24" />;
+  if (!ready) return <PageLoader label="Зарежда се…" />;
 
   if (!user) {
     return (
@@ -81,7 +100,9 @@ export default function ProfilePage() {
 
         <h2 className="mt-12 font-display text-3xl tracking-tight">Поръчки</h2>
         {error ? <p className="mt-4 text-sm text-accent">{error}</p> : null}
-        {orders.length === 0 ? (
+        {loadingOrders ? (
+          <Loader label="Зареждаме поръчките…" className="justify-start py-8" />
+        ) : orders.length === 0 ? (
           <p className="mt-4 text-[15px] font-light text-ink-soft">Все още няма поръчки от този акаунт.</p>
         ) : (
           <ul className="mt-6 divide-y divide-line border-y border-line">

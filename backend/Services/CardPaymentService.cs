@@ -63,11 +63,11 @@ public class CardPaymentService
             return order;
         }
 
-        var (paid, justPaid, attribution) = _store.MarkCardPaid(order.Id);
+        var (paid, justPaid, attribution) = _store.MarkCardPaid(order.Id, session.PaymentId);
         if (justPaid)
         {
             await _shop.OrderPlaced(paid);
-            if (attribution is { MarketingConsent: true })
+            if (!paid.IsTest && attribution is { MarketingConsent: true })
             {
                 _ = _meta.SendPurchaseAsync(paid, attribution, attribution.ClientIp, attribution.UserAgent);
             }

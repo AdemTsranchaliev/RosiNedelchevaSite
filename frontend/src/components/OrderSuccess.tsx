@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useCart } from "@/components/CartProvider";
 import { CheckoutBar } from "@/components/CheckoutForm";
+import { PageLoader } from "@/components/Loader";
 import { onConsentChange } from "@/lib/consent";
 import { formatPrice, product, site } from "@/lib/content";
 import {
@@ -28,8 +29,10 @@ type CheckoutReceipt = {
   email: string;
   city: string;
   address: string;
+  courier?: string;
   deliveryType: string;
   createdAt: string;
+  eventId?: string | null;
   items: { productId: number; title: string; price: number; quantity: number }[];
 };
 
@@ -55,7 +58,10 @@ export function OrderSuccess() {
           return;
         }
         const pending = readPendingOrder();
-        const placed = pending?.number === receipt.number ? { ...pending, total: receipt.total, shipping: receipt.shipping } : receiptOrder(receipt);
+        const placed =
+          pending?.number === receipt.number
+            ? { ...pending, total: receipt.total, shipping: receipt.shipping, eventId: pending.eventId || receipt.eventId || undefined }
+            : receiptOrder(receipt);
         saveOrder(placed);
         clearPendingOrder();
         clear();
@@ -87,11 +93,7 @@ export function OrderSuccess() {
   }, [order]);
 
   if (order === undefined) {
-    return (
-      <div className="bg-paper">
-        <CheckoutBar href="/" label="Към началото" />
-      </div>
-    );
+    return <PageLoader label="Потвърждаваме поръчката…" />;
   }
 
   if (!order) {
@@ -162,7 +164,7 @@ export function OrderSuccess() {
                 <Field label="Имейл" className="sm:col-span-2">
                   {order.customer.email}
                 </Field>
-                <Field label={order.delivery === "office" ? "Офис" : "Адрес"} className="sm:col-span-2">
+                <Field label={order.courier === "boxnow" || order.delivery === "locker" ? "Автомат" : order.delivery === "office" ? "Офис" : "Адрес"} className="sm:col-span-2">
                   {place}
                 </Field>
               </dl>
@@ -210,10 +212,6 @@ export function OrderSuccess() {
               <p>Ще се свържем на {order.customer.phone}, за да потвърдим поръчката.</p>
               <p>
                 Въпроси —{" "}
-                <a href={site.phoneHref} className="underline decoration-[#246b45]/50 underline-offset-4">
-                  {site.phone}
-                </a>{" "}
-                или{" "}
                 <a href={site.emailHref} className="underline decoration-[#246b45]/50 underline-offset-4">
                   {site.email}
                 </a>
@@ -265,7 +263,9 @@ function receiptOrder(receipt: CheckoutReceipt): PlacedOrder {
     shipping: receipt.shipping,
     discount: receipt.discountPercent,
     payment: "card",
-    delivery: receipt.deliveryType === "office" ? "office" : "address",
+    courier: receipt.courier === "boxnow" || receipt.deliveryType === "locker" ? "boxnow" : "econt",
+    delivery: receipt.courier === "boxnow" || receipt.deliveryType === "locker" ? "locker" : receipt.deliveryType === "office" ? "office" : "address",
+    eventId: receipt.eventId || undefined,
     customer: {
       name: receipt.customerName,
       phone: receipt.phone,

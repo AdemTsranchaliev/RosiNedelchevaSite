@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { formatPrice, product as shopProduct } from "@/lib/content";
+import { useEffect, useState } from "react";
+import { useCatalog } from "@/lib/catalog";
+import { formatPrice } from "@/lib/content";
 import { api } from "@/lib/session";
+import { FilterSelect, matches, Pager, SearchBox, usePaged } from "./ListControls";
 
 export type Promotion = {
   id: number;
@@ -40,6 +42,7 @@ type ShopOrder = {
   customerName: string;
   phone: string;
   email: string;
+  isTest?: boolean;
   city: string;
   address: string;
   note: string;
@@ -102,7 +105,12 @@ function esc(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-export function Reports({ orders }: { orders: ShopOrder[] }) {
+function isTestOrder(order: ShopOrder) {
+  return order.isTest === true || order.email.trim().toLowerCase() === "admin@rosinedelcheva.com";
+}
+
+export function Reports({ orders: allOrders }: { orders: ShopOrder[] }) {
+  const orders = allOrders.filter((order) => !isTestOrder(order));
   const initial = rangeFor("30");
   const [preset, setPreset] = useState("30");
   const [from, setFrom] = useState(initial.from);
@@ -122,6 +130,14 @@ export function Reports({ orders }: { orders: ShopOrder[] }) {
     return true;
   });
   const paid = period.filter((order) => order.status !== "cancelled" && order.status !== "returned" && order.paymentStatus !== "unpaid");
+  const [tableQuery, setTableQuery] = useState("");
+  const [tableStatus, setTableStatus] = useState("all");
+  const tableRows = period.filter(
+    (order) =>
+      (tableStatus === "all" || order.status === tableStatus) &&
+      matches(tableQuery, order.number, order.customerName, order.city),
+  );
+  const tablePaged = usePaged(tableRows, [from, to, tableQuery, tableStatus]);
   const revenue = paid.reduce((sum, order) => sum + order.total, 0);
   const average = paid.length ? revenue / paid.length : 0;
   const cities = new Map<string, { total: number; count: number }>();
@@ -203,7 +219,10 @@ export function Reports({ orders }: { orders: ShopOrder[] }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Отчети</h1>
-          <p className="mt-1 text-sm text-slate-500">{period.length} поръчки в периода. Файлът е кратък отчет, готов за четене и печат.</p>
+          <p className="mt-1 text-sm text-slate-500">
+            {period.length} поръчки в периода. Файлът е кратък отчет, готов за четене и печат.
+            {allOrders.some((order) => isTestOrder(order)) ? " Тестовите поръчки не влизат." : ""}
+          </p>
         </div>
         <button type="button" onClick={download} disabled={period.length === 0} className={`${button} disabled:opacity-50`}>
           Изтегли отчета
@@ -272,11 +291,20 @@ export function Reports({ orders }: { orders: ShopOrder[] }) {
         </article>
       </div>
 
-      <div className="mt-4 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200">
+      <div className="mt-6 flex flex-wrap gap-2">
+        <SearchBox value={tableQuery} onChange={setTableQuery} placeholder="Търсене в поръчките за периода" className="min-w-56 flex-1" />
+        <FilterSelect
+          label="Статус"
+          value={tableStatus}
+          onChange={setTableStatus}
+          options={[{ id: "all", label: "Всички статуси" }, ...Object.entries(reportStatus).map(([id, label]) => ({ id, label }))]}
+        />
+      </div>
+      <div className="mt-3 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200">
         <ul className="divide-y divide-slate-100 md:hidden">
-          {period.length === 0 ? (
+          {tableRows.length === 0 ? (
             <li className="px-4 py-8 text-center text-sm text-slate-500">Няма поръчки за този период.</li>
-          ) : period.map((order) => (
+          ) : tablePaged.items.map((order) => (
             <li key={order.number} className="px-4 py-3 text-sm">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -302,9 +330,9 @@ export function Reports({ orders }: { orders: ShopOrder[] }) {
             </tr>
           </thead>
           <tbody>
-            {period.length === 0 ? (
+            {tableRows.length === 0 ? (
               <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Няма поръчки за този период.</td></tr>
-            ) : period.map((order) => (
+            ) : tablePaged.items.map((order) => (
               <tr key={order.number} className="border-t border-slate-100">
                 <td className="px-4 py-2.5">
                   <p className="font-medium">{order.number}</p>
@@ -319,6 +347,7 @@ export function Reports({ orders }: { orders: ShopOrder[] }) {
           </tbody>
         </table>
       </div>
+      <Pager paged={tablePaged} unit="поръчки" />
     </div>
   );
 }
@@ -435,6 +464,12 @@ export function Promotions({
     return rank[promoPhase(a)] - rank[promoPhase(b)] || +new Date(b.startsAt) - +new Date(a.startsAt);
   });
   const live = ordered.filter((item) => promoPhase(item) === "live");
+  const [promoQuery, setPromoQuery] = useState("");
+  const [promoPhaseFilter, setPromoPhaseFilter] = useState<"all" | ReturnType<typeof promoPhase>>("all");
+  const promoRows = ordered.filter(
+    (item) => (promoPhaseFilter === "all" || promoPhase(item) === promoPhaseFilter) && matches(promoQuery, item.name, item.description, item.percent),
+  );
+  const promoPaged = usePaged(promoRows, [promoQuery, promoPhaseFilter]);
 
   function openDraft(item: Promotion) {
     setError("");
@@ -552,8 +587,19 @@ export function Promotions({
       {ordered.length === 0 ? (
         <p className="mt-6 rounded-2xl bg-white px-5 py-10 text-center text-sm text-slate-500 ring-1 ring-slate-200">Няма промоции.</p>
       ) : (
-        <ul className="mt-5 space-y-3">
-          {ordered.map((item) => {
+        <>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <SearchBox value={promoQuery} onChange={setPromoQuery} placeholder="Търсене по име" className="min-w-48 flex-1" />
+          <FilterSelect
+            label="Състояние"
+            value={promoPhaseFilter}
+            onChange={setPromoPhaseFilter}
+            options={[{ id: "all", label: "Всички" }, ...(Object.keys(promoPhaseLabel) as (keyof typeof promoPhaseLabel)[]).map((id) => ({ id, label: promoPhaseLabel[id] }))]}
+          />
+        </div>
+        {promoRows.length === 0 ? <p className="mt-4 text-sm text-slate-500">Няма промоции за този филтър.</p> : null}
+        <ul className="mt-3 space-y-3">
+          {promoPaged.items.map((item) => {
             const phase = promoPhase(item);
             return (
               <li key={item.id} className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
@@ -577,6 +623,8 @@ export function Promotions({
             );
           })}
         </ul>
+        <Pager paged={promoPaged} unit="промоции" />
+        </>
       )}
     </div>
   );
@@ -622,6 +670,7 @@ export function Codes({ items, onChange }: { items: PromoCode[]; onChange: () =>
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState<number | null>(null);
+  const price = useCatalog().price;
 
   function blank(): PromoCode {
     const end = new Date();
@@ -681,9 +730,14 @@ export function Codes({ items, onChange }: { items: PromoCode[]; onChange: () =>
     return rank[codePhase(a)] - rank[codePhase(b)];
   });
   const live = ordered.filter((item) => codePhase(item) === "live");
+  const [codeQuery, setCodeQuery] = useState("");
+  const [codePhaseFilter, setCodePhaseFilter] = useState<"all" | ReturnType<typeof codePhase>>("all");
+  const codeRows = ordered.filter(
+    (item) => (codePhaseFilter === "all" || codePhase(item) === codePhaseFilter) && matches(codeQuery, item.code, item.percent),
+  );
+  const codePaged = usePaged(codeRows, [codeQuery, codePhaseFilter]);
 
   if (draft) {
-    const price = shopProduct.price;
     const next = Math.round(price * (100 - draft.percent)) / 100;
     const left = Math.max(0, draft.maxUses - draft.used);
     return (
@@ -756,8 +810,19 @@ export function Codes({ items, onChange }: { items: PromoCode[]; onChange: () =>
       {ordered.length === 0 ? (
         <p className="mt-6 rounded-2xl bg-white px-5 py-10 text-center text-sm text-slate-500 ring-1 ring-slate-200">Няма промокодове.</p>
       ) : (
-        <ul className="mt-5 space-y-3">
-          {ordered.map((item) => {
+        <>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <SearchBox value={codeQuery} onChange={setCodeQuery} placeholder="Търсене по код" className="min-w-48 flex-1" />
+          <FilterSelect
+            label="Състояние"
+            value={codePhaseFilter}
+            onChange={setCodePhaseFilter}
+            options={[{ id: "all", label: "Всички" }, ...(Object.keys(codePhaseLabel) as (keyof typeof codePhaseLabel)[]).map((id) => ({ id, label: codePhaseLabel[id] }))]}
+          />
+        </div>
+        {codeRows.length === 0 ? <p className="mt-4 text-sm text-slate-500">Няма кодове за този филтър.</p> : null}
+        <ul className="mt-3 space-y-3">
+          {codePaged.items.map((item) => {
             const phase = codePhase(item);
             const used = Math.min(item.maxUses, item.used);
             const width = item.maxUses > 0 ? Math.min(100, (used / item.maxUses) * 100) : 0;
@@ -814,10 +879,24 @@ export function Codes({ items, onChange }: { items: PromoCode[]; onChange: () =>
             );
           })}
         </ul>
+        <Pager paged={codePaged} unit="кода" />
+        </>
       )}
     </div>
   );
 }
+
+const campaignStatus: Record<string, string> = {
+  sent: "изпратено",
+  partial: "частично",
+  failed: "не тръгна",
+  empty: "няма абонати",
+  saved: "записано",
+};
+
+type MailTemplate = { id: string; group: string; name: string; description: string };
+type MailCatalog = { configured: boolean; templates: MailTemplate[] };
+type MailPreview = MailTemplate & { subject: string; html: string };
 
 export function Newsletter({
   subscribers,
@@ -830,22 +909,85 @@ export function Newsletter({
 }) {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
+  const [template, setTemplate] = useState("november-20");
+  const [catalog, setCatalog] = useState<MailCatalog | null>(null);
+  const [preview, setPreview] = useState<MailPreview | null>(null);
   const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [subscriberQuery, setSubscriberQuery] = useState("");
+  const foundSubscribers = subscribers.filter((person) => matches(subscriberQuery, person.email));
+  const subscriberPaged = usePaged(foundSubscribers, subscriberQuery);
+  const campaignPaged = usePaged(campaigns);
+  const templates = (catalog?.templates ?? []).filter((item) => item.group === "Кампании");
+  const selected = templates.find((item) => item.id === template) ?? templates[0];
+
+  useEffect(() => {
+    let active = true;
+    api<MailCatalog>("/api/emails")
+      .then((next) => {
+        if (active) setCatalog(next);
+      })
+      .catch(() => {
+        if (active) setCatalog({ configured: false, templates: [] });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setPreview(null);
+    api<MailPreview>(`/api/emails/${template}`)
+      .then((next) => {
+        if (active) setPreview(next);
+      })
+      .catch(() => {
+        if (active) setPreview(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [template]);
+
+  async function removeSubscriber(person: Subscriber) {
+    if (!window.confirm(`Да отпиша ли ${person.email}?`)) return;
+    await api(`/api/newsletter/${person.id}`, { method: "DELETE" });
+    await onChange();
+  }
 
   async function send(event: React.FormEvent) {
     event.preventDefault();
-    const campaign = await api<EmailCampaign>("/api/campaigns", {
-      method: "POST",
-      body: JSON.stringify({ subject, body }),
-    });
-    setSubject("");
-    setBody("");
-    setNote(
-      campaign.status === "empty"
-        ? "Няма получатели."
-        : `Писмото е записано за ${campaign.recipients} получателя.`,
-    );
-    await onChange();
+    const label = preview?.subject || subject.trim() || "писмото";
+    if (subscribers.length > 0 && !window.confirm(`Да изпратя ли „${label}“ до ${subscribers.length} абоната?`)) return;
+    setBusy(true);
+    setNote("");
+    setError("");
+    try {
+      const campaign = await api<EmailCampaign>("/api/campaigns", {
+        method: "POST",
+        body: JSON.stringify({ template, subject, body }),
+      });
+      if (template === "custom") {
+        setSubject("");
+        setBody("");
+      }
+      setNote(
+        campaign.status === "empty"
+          ? "Няма абонати, към които да тръгне писмото."
+          : campaign.status === "failed"
+            ? "Писмото не тръгна."
+            : campaign.status === "partial"
+              ? `Изпратено до ${campaign.recipients} от ${subscribers.length} абоната.`
+              : `Изпратено до ${campaign.recipients} абоната.`,
+      );
+      await onChange();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Писмото не тръгна.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -853,35 +995,76 @@ export function Newsletter({
       <section>
         <h1 className="text-2xl font-semibold tracking-tight">Бюлетин</h1>
         <p className="mt-1 text-sm text-slate-500">{subscribers.length} абоната</p>
-        <ul className="mt-4 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          {subscribers.map((person) => (
-            <li key={person.id} className="break-all px-4 py-3 text-sm sm:px-5">
-              {person.email}
+        <SearchBox value={subscriberQuery} onChange={setSubscriberQuery} placeholder="Търсене по имейл" className="mt-4" />
+        {foundSubscribers.length === 0 ? <p className="mt-3 text-sm text-slate-500">Няма абонати за това търсене.</p> : null}
+        <ul className="mt-3 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white empty:hidden">
+          {subscriberPaged.items.map((person) => (
+            <li key={person.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm sm:px-5">
+              <span className="min-w-0 break-all">{person.email}</span>
+              <button
+                type="button"
+                onClick={() => removeSubscriber(person)}
+                className="shrink-0 text-xs font-medium text-slate-500 underline underline-offset-2 hover:text-red-700"
+              >
+                Отпиши
+              </button>
             </li>
           ))}
         </ul>
+        <Pager paged={subscriberPaged} unit="абоната" />
       </section>
       <section className={card}>
-        <h2 className="text-lg font-semibold">Имейл до всички</h2>
-        <p className="mt-1 text-sm text-slate-500">Абонати, клиенти и имейли от поръчки.</p>
+        <h2 className="text-lg font-semibold">Имейл до абонатите</h2>
+        <p className="mt-1 text-sm text-slate-500">Избери шаблон. Писмото отива само до хората, записани за бюлетина.</p>
+        {catalog && !catalog.configured ? (
+          <p className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600 ring-1 ring-slate-200">
+            Имейлът още не е свързан, затова писмото не може да излезе. Прегледът е готов.
+          </p>
+        ) : null}
         <form onSubmit={send} className="mt-4 grid gap-3">
-          <input className={field} required placeholder="Тема" value={subject} onChange={(event) => setSubject(event.target.value)} />
-          <textarea className={field} required rows={6} placeholder="Текст" value={body} onChange={(event) => setBody(event.target.value)} />
-          <button className={button} type="submit">
-            Изпрати до всички
+          <label className="text-sm text-slate-600">
+            Шаблон
+            <select className={field} value={template} onChange={(event) => setTemplate(event.target.value)}>
+              {(templates.length ? templates : [{ id: "november-20", name: "20% до края на декември" }, { id: "custom", name: "Свой текст" }]).map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {selected ? <p className="text-sm text-slate-500">{selected.description}</p> : null}
+          {template === "custom" ? (
+            <>
+              <input className={field} required placeholder="Тема" value={subject} onChange={(event) => setSubject(event.target.value)} />
+              <textarea className={field} required rows={6} placeholder="Текст" value={body} onChange={(event) => setBody(event.target.value)} />
+              <p className="text-sm text-slate-500">Прегледът отдолу е примерен. Изпраща се темата и текстът, които напишеш.</p>
+            </>
+          ) : null}
+          {preview ? (
+            <>
+              <p className="text-sm font-medium text-slate-950">{preview.subject}</p>
+              <iframe title={preview.subject} sandbox="" srcDoc={preview.html} className="h-[520px] w-full rounded-2xl bg-[#f6f1e8] ring-1 ring-slate-200" />
+            </>
+          ) : (
+            <p className="text-sm text-slate-500">Зарежда се прегледът…</p>
+          )}
+          <button className={`${button} disabled:opacity-50`} type="submit" disabled={busy || !catalog?.configured}>
+            {busy ? "Изпраща се…" : `Изпрати до ${subscribers.length} абоната`}
           </button>
+          {error ? <p className="text-sm text-rose-700">{error}</p> : null}
           {note ? <p className="text-sm text-slate-600">{note}</p> : null}
         </form>
         <ul className="mt-6 space-y-3">
-          {campaigns.map((campaign) => (
+          {campaignPaged.items.map((campaign) => (
             <li key={campaign.id} className="border-t border-slate-100 pt-3 text-sm">
               <p className="font-medium">{campaign.subject}</p>
               <p className="text-slate-500">
-                {campaign.recipients} получателя · {campaign.status === "sent" ? "изпратено" : campaign.status}
+                {campaign.recipients} получателя · {campaignStatus[campaign.status] ?? campaign.status}
               </p>
             </li>
           ))}
         </ul>
+        <Pager paged={campaignPaged} unit="писма" />
       </section>
     </div>
   );
@@ -924,7 +1107,7 @@ export function BannerForm({ banner, onChange }: { banner: SiteBanner; onChange:
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Банер</h1>
-          <p className="mt-1 text-sm text-slate-500">Тънката лента най-отгоре на сайта. Кликът води към линка.</p>
+          <p className="mt-1 text-sm text-slate-500">Тънката лента най-отгоре на сайта. Кликът води към линка. Безплатната доставка с BOX NOW стои в нея и при промоция.</p>
         </div>
         <span className={`rounded-md px-2.5 py-1 text-xs ${visible ? "bg-slate-900 text-white" : "bg-white text-slate-500 ring-1 ring-slate-200"}`}>
           {visible ? "На сайта" : "Скрит"}

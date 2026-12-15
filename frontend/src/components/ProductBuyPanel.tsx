@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { FreeBoxNowNote } from "@/components/FreeBoxNowNote";
 import { IconFlower, IconHandsHeart, IconLeaf, IconSun, IconTruck } from "@/components/Icons";
 import { ReviewSummaryLine } from "@/components/ProductReviews";
-import { formatPrice, product } from "@/lib/content";
+import { SalePrice } from "@/components/SalePrice";
+import { useCatalog } from "@/lib/catalog";
+import { product } from "@/lib/content";
 import { useCart } from "./CartProvider";
 
 const points = [
@@ -27,6 +30,7 @@ export function ProductBuyPanel({
 }) {
   const [quantity, setQuantity] = useState(1);
   const { addItem } = useCart();
+  const catalog = useCatalog();
   const Title = titleLevel;
 
   return (
@@ -52,10 +56,13 @@ export function ProductBuyPanel({
       ) : null}
       {showPrice ? (
         <div className={canAdd ? "mt-5" : "mt-6"}>
-          <p className={`font-display leading-none tracking-tight ${editorial ? "text-5xl" : "text-[2.75rem]"}`}>
-            {formatPrice(product.price)}
-          </p>
-          <p className="mt-2 text-[11px] font-light tracking-wide text-ink-soft">{product.priceNote}</p>
+          <SalePrice
+            price={catalog.price}
+            className={`font-display leading-none tracking-tight ${editorial ? "text-5xl" : "text-[2.75rem]"}`}
+          />
+          <div className="mt-3">
+            <FreeBoxNowNote />
+          </div>
           {canAdd ? <ReviewSummaryLine /> : null}
         </div>
       ) : null}

@@ -1,25 +1,41 @@
 "use client";
 
 import Image from "next/image";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { PageLoader, Spinner } from "@/components/Loader";
 import { site, siteImages } from "@/lib/content";
-import { isAdmin } from "@/lib/session";
+import { accountPath, readRole, readToken } from "@/lib/session";
 
 const fieldClass =
   "h-[3.25rem] w-full bg-paper-2 px-4 text-[15px] text-ink outline-none ring-1 ring-transparent transition placeholder:text-mute/60 focus:bg-paper focus:ring-accent";
 
+function leaveLogin(role: string | null | undefined) {
+  window.location.replace(accountPath(role));
+}
+
 export default function LoginPage() {
   const { login, user, ready } = useAuth();
-  const router = useRouter();
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  useEffect(() => {
-    if (ready && user) router.replace(isAdmin(user) ? "/admin" : "/profil");
-  }, [ready, user, router]);
+  useLayoutEffect(() => {
+    const leave = () => {
+      if (user) {
+        leaveLogin(user.role);
+        return;
+      }
+      if (readToken()) leaveLogin(readRole());
+    };
+    leave();
+    window.addEventListener("pageshow", leave);
+    return () => window.removeEventListener("pageshow", leave);
+  }, [user]);
+
+  if (!ready || user) {
+    return <PageLoader label={user ? "Отваря се профилът…" : "Зарежда се…"} />;
+  }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -31,7 +47,7 @@ export default function LoginPage() {
     setError("");
     try {
       const next = await login(email, password);
-      router.push(isAdmin(next) ? "/admin" : "/profil");
+      leaveLogin(next.role);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Входът не успя.");
       setSending(false);
@@ -105,8 +121,9 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={sending}
-              className="mt-6 inline-flex h-[3.25rem] w-full items-center justify-center bg-clay text-[11px] font-medium uppercase tracking-[0.2em] text-paper transition hover:bg-ink disabled:opacity-60"
+              className="mt-6 inline-flex h-[3.25rem] w-full items-center justify-center gap-2 bg-clay text-[11px] font-medium uppercase tracking-[0.2em] text-paper transition hover:bg-ink disabled:opacity-60"
             >
+              {sending ? <Spinner className="h-4 w-4" /> : null}
               {sending ? "Влизане…" : "Влез"}
             </button>
           </form>

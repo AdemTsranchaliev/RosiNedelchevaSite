@@ -1,10 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { Footer } from "./Footer";
 import { Header } from "./Header";
-import { SiteBanner } from "./SiteBanner";
+
+const Footer = dynamic(() => import("./Footer").then((mod) => mod.Footer));
+const SiteBanner = dynamic(() => import("./SiteBanner").then((mod) => mod.SiteBanner));
+const NewsletterOffer = dynamic(() => import("./NewsletterOffer").then((mod) => mod.NewsletterOffer), { ssr: false });
 
 function isTextField(node: EventTarget | null): node is HTMLInputElement | HTMLTextAreaElement {
   if (node instanceof HTMLTextAreaElement) return !node.disabled;
@@ -25,6 +28,9 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const checkout = pathname.startsWith("/porachka");
   const admin = pathname.startsWith("/admin");
   const login = pathname.startsWith("/vhod");
+  const listen = pathname === "/r4n" || pathname.startsWith("/r4n/");
+  const focused = admin || checkout;
+  const noOffer = ["/poveritelnost", "/obshti-uslovia", "/otpisvane"].some((path) => pathname.startsWith(path));
 
   useEffect(() => {
     function onPointerDown(event: PointerEvent) {
@@ -50,10 +56,11 @@ export function SiteShell({ children }: { children: ReactNode }) {
 
   return (
     <>
-      {admin || checkout ? null : <SiteBanner />}
-      {admin || checkout ? null : <Header />}
+      {focused || listen ? null : <SiteBanner />}
+      {focused ? null : <Header />}
       <main className="flex-1">{children}</main>
-      {checkout || admin || login ? null : <Footer />}
+      {focused || login || listen ? null : <Footer />}
+      {focused || login || listen || noOffer ? null : <NewsletterOffer />}
     </>
   );
 }

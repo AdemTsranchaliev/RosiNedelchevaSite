@@ -4,11 +4,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { FreeBoxNowNote } from "@/components/FreeBoxNowNote";
 import { formatPrice, product } from "@/lib/content";
+import { saleAmount, useOffers } from "@/lib/offers";
 import { useCart } from "./CartProvider";
 
 export function CartDrawer() {
   const { items, count, isOpen, closeCart, total, setQuantity, removeItem } = useCart();
+  const offer = useOffers()?.offer ?? null;
+  const shownTotal = offer ? saleAmount(total, offer.percent) : total;
   const router = useRouter();
 
   useEffect(() => {
@@ -80,9 +84,14 @@ export function CartDrawer() {
                   <div className="flex min-w-0 flex-1 flex-col">
                     <div className="flex items-start justify-between gap-3">
                       <p className="font-display text-xl leading-tight tracking-tight">{item.title}</p>
-                      <p className="shrink-0 text-sm tabular-nums">{formatPrice(item.price * item.quantity)}</p>
+                      <p className="shrink-0 text-sm tabular-nums">
+                        {offer ? <span className="mr-2 font-light text-mute line-through">{formatPrice(item.price * item.quantity)}</span> : null}
+                        {formatPrice(offer ? saleAmount(item.price * item.quantity, offer.percent) : item.price * item.quantity)}
+                      </p>
                     </div>
-                    <p className="mt-1 text-[12px] font-light text-mute">{formatPrice(item.price)}</p>
+                    <p className="mt-1 text-[12px] font-light text-mute">
+                      {formatPrice(offer ? saleAmount(item.price, offer.percent) : item.price)}
+                    </p>
                     <div className="mt-auto flex items-center justify-between pt-3">
                       <div className="inline-flex h-10 items-center border border-ink/15">
                         <button
@@ -122,9 +131,17 @@ export function CartDrawer() {
           <div className="border-t border-line px-5 py-5 sm:px-6">
             <div className="flex items-baseline justify-between">
               <span className="text-[11px] uppercase tracking-[0.18em] text-mute">Междинна сума</span>
-              <span className="font-display text-[1.7rem] leading-none">{formatPrice(total)}</span>
+              <span className="text-right">
+                {offer ? <span className="mr-2 font-sans text-sm font-light text-mute line-through">{formatPrice(total)}</span> : null}
+                <span className="font-display text-[1.7rem] leading-none">{formatPrice(shownTotal)}</span>
+              </span>
             </div>
-            <p className="mt-2 text-[12px] font-light leading-relaxed text-ink-soft">{product.priceNote}</p>
+            {offer ? (
+              <p className="mt-2 text-[12px] font-light text-ink-soft">−{offer.percent}%</p>
+            ) : null}
+            <div className="mt-3">
+              <FreeBoxNowNote />
+            </div>
             <p className="mt-1 text-[12px] font-light leading-relaxed text-mute">{product.shippingNote}</p>
             <button
               type="button"

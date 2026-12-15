@@ -46,14 +46,24 @@ builder.Services.AddDbContextFactory<AppDbContext>(options =>
     options.UseSqlServer(connectionString, sql =>
         sql.EnableRetryOnFailure(maxRetryCount: 10, maxRetryDelay: TimeSpan.FromSeconds(15), errorNumbersToAdd: null)));
 builder.Services.AddSingleton<AppStore>();
+builder.Services.AddSingleton<VisitorStore>();
+builder.Services.AddHostedService<VisitorCleanupService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<UnsubscribeTokens>();
 builder.Services.AddSingleton<EmailTemplates>();
 builder.Services.AddSingleton<MailService>();
 builder.Services.AddSingleton<ShopMail>();
 builder.Services.AddSingleton<EcontService>();
+builder.Services.AddSingleton<BoxNowService>();
+builder.Services.AddSingleton<BoxNowLabelService>();
 builder.Services.AddSingleton<NekorektenService>();
+builder.Services.AddSingleton<CustomerScreening>();
+builder.Services.AddSingleton<OrderNotices>();
+builder.Services.AddHostedService<OrderWatchService>();
 builder.Services.AddSingleton<MetaConversionsService>();
 builder.Services.AddSingleton<StripeService>();
 builder.Services.AddSingleton<CardPaymentService>();
+builder.Services.AddSingleton<NapAuditService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 
 var jwtKey = builder.Configuration["Auth:JwtKey"] ?? "dev-only-key-change-in-production-32b";
@@ -112,6 +122,26 @@ app.UseCors("Frontend");
 app.Use(async (context, next) =>
 {
     var relative = PageIndex(context.Request, app.Environment);
+    if (relative is not null && HttpMethods.IsGet(context.Request.Method))
+    {
+        var page = app.Environment.WebRootFileProvider.GetFileInfo(relative);
+        if (page.Exists)
+        {
+            string html;
+            await using (var stream = page.CreateReadStream())
+            using (var reader = new StreamReader(stream))
+            {
+                html = await reader.ReadToEndAsync();
+            }
+
+            html = ApplyLivePrice(html, context.RequestServices);
+            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.Headers.CacheControl = "no-cache, no-store";
+            await context.Response.WriteAsync(html);
+            return;
+        }
+    }
+
     if (relative is not null)
     {
         context.Items["page-index"] = relative;
@@ -187,17 +217,31 @@ app.MapFallback(async context =>
     var webRoot = app.Environment.WebRootPath;
     var segments = (path.Value ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries);
     var reviewAt = Array.FindIndex(segments, segment => segment.Equals("revyu", StringComparison.OrdinalIgnoreCase));
-    if (string.IsNullOrEmpty(webRoot) || reviewAt < 0 || reviewAt + 1 >= segments.Length)
+    var blogAt = Array.FindIndex(segments, segment => segment.Equals("blog", StringComparison.OrdinalIgnoreCase));
+    var blogSlug = blogAt >= 0 && blogAt + 1 < segments.Length && blogAt + 2 == segments.Length ? segments[blogAt + 1] : null;
+    if (string.IsNullOrEmpty(webRoot) || ((reviewAt < 0 || reviewAt + 1 >= segments.Length) && blogSlug is null))
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         return;
     }
 
+    if (blogSlug is not null)
+    {
+        var blogFile = Path.Combine(webRoot, "blog", "demo", "index.html");
+        if (!IsPublicSlug(blogSlug, 120) || !File.Exists(blogFile))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(blogFile);
+        return;
+    }
+
     var token = segments[reviewAt + 1];
     var file = Path.Combine(webRoot, "revyu", "demo", "index.html");
-    if (token.Length is 0 or > 64
-        || token.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not '-' and not '_')
-        || !File.Exists(file))
+    if (!IsPublicSlug(token, 64) || !File.Exists(file))
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         return;
@@ -219,6 +263,28 @@ app.MapFallback(async context =>
 });
 
 app.Run();
+
+static string ApplyLivePrice(string html, IServiceProvider services)
+{
+    var product = services.GetService<AppStore>()?.Products(includeInactive: false).FirstOrDefault();
+    if (product is null) return html;
+
+    var invariant = product.Price.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+    var label = invariant.Replace('.', ',') + " €";
+    var head = html.IndexOf("<head", StringComparison.OrdinalIgnoreCase);
+    if (head >= 0)
+    {
+        var close = html.IndexOf('>', head);
+        if (close >= 0)
+        {
+            html = html.Insert(close + 1, $"<script>window.__CATALOG_PRICE={invariant};</script>");
+        }
+    }
+
+    html = html.Replace("39,99 €", label, StringComparison.Ordinal);
+    html = html.Replace("\"price\":\"39.99\"", $"\"price\":\"{invariant}\"", StringComparison.Ordinal);
+    return html;
+}
 
 static void CacheStaticAsset(StaticFileResponseContext context)
 {
@@ -247,6 +313,10 @@ static void CacheStaticAsset(StaticFileResponseContext context)
 
     headers.CacheControl = cache;
 }
+
+static bool IsPublicSlug(string value, int maxLength) =>
+    value.Length is > 0 && value.Length <= maxLength
+    && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_');
 
 static string? PageIndex(HttpRequest request, IWebHostEnvironment environment)
 {

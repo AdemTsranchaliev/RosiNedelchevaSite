@@ -20,4 +20,22 @@
     </PackageReference>
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Resources/nap-audit-appendix-38.xsd">
+      <LogicalName>nap-audit-appendix-38.xsd</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="../frontend/public/images/email/logo-rn.png">
+      <LogicalName>email.logo-rn.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="../frontend/public/images/email/instagram.png">
+      <LogicalName>email.instagram.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="../frontend/public/images/email/facebook.png">
+      <LogicalName>email.facebook.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="../frontend/public/images/email/tiktok.png">
+      <LogicalName>email.tiktok.png</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
 </Project>

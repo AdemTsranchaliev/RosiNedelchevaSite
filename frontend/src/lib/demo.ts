@@ -12,6 +12,7 @@ type Order = {
   address: string;
   note: string;
   paymentMethod: string;
+  courier?: string;
   deliveryType: string;
   officeCode: string | null;
   officeName: string | null;
@@ -19,6 +20,7 @@ type Order = {
   promoCode: string | null;
   discountPercent: number;
   status: string;
+  isTest?: boolean;
   trackingCode: string | null;
   labelUrl: string | null;
   createdAt: string;
@@ -108,16 +110,18 @@ const store = {
       isPublished: true,
     },
   ],
-  promotions: [] as {
-    id: number;
-    name: string;
-    description: string;
-    percent: number;
-    productIds: number[];
-    startsAt: string;
-    endsAt: string;
-    isActive: boolean;
-  }[],
+  promotions: [
+    {
+      id: 1,
+      name: "Ноември",
+      description: "20% до края на декември",
+      percent: 20,
+      productIds: [] as number[],
+      startsAt: "2026-11-01T00:00:00.000Z",
+      endsAt: "2026-12-31T21:59:59.000Z",
+      isActive: true,
+    },
+  ],
   codes: [] as { id: number; code: string; percent: number; used: number; maxUses: number; expiresAt: string; isActive: boolean }[],
   banner: { text: "", href: "/karti", isActive: false },
   subscribers: [] as { id: number; email: string; createdAt: string }[],
@@ -127,7 +131,7 @@ const store = {
     username: "",
     password: "",
     senderName: "Росица Неделчева",
-    senderPhone: "0895563333",
+    senderPhone: "",
     city: "София",
     postCode: "1000",
     street: "Примерна",
@@ -151,10 +155,16 @@ const emailCatalog = [
   ["order-admin", "Поръчки", "Нова поръчка към теб", "Известие с данните за доставка."],
   ["order-confirmed", "Поръчки", "Потвърдена", "Поръчката се подготвя."],
   ["order-shipped", "Поръчки", "Изпратена", "Товарителница и очакване на пратката."],
-  ["order-completed", "Поръчки", "Завършена", "След като комплектът е получен."],
-  ["welcome", "Хора", "Добре дошъл", "Писмо към профила."],
+  ["order-at-office", "Поръчки", "В офис на куриер", "Напомняне, че пратката чака в офис на Еконт."],
+  ["order-completed", "Поръчки", "Завършена", "След като пратката е взета."],
+  ["welcome", "Хора", "Добре дошъл", "Писмо след регистрация."],
   ["newsletter", "Хора", "Бюлетин", "Потвърждение за абонамент."],
-  ["review-invite", "Магазин", "Покана за ревю", "След завършена поръчка, с линк за оценка и снимки."],
+  ["november-20", "Кампании", "20% до края на декември", "Отстъпката важи сама за цялата сума до 31 декември. Няма код."],
+  ["custom", "Кампании", "Свой текст", "Тема и текст, които напишеш, в стила на сайта."],
+  ["cart-recovery", "Магазин", "Изоставена количка", "Ръчно писмо към човек, който е въвел имейл, но не е завършил поръчката."],
+  ["cart-sale-20", "Магазин", "Изоставена количка · −20%", "Количката е запазена и в момента има 20% намаление. Отстъпката се прилага сама, без код."],
+  ["review-invite", "Магазин", "Покана за отзив", "След завършена поръчка, с линк за оценка и снимка."],
+  ["review-reminder", "Магазин", "Напомняне за отзив", "Ръчно писмо от завършена поръчка, с молба за отзив."],
 ].map(([id, group, name, description]) => ({ id, group, name, description }));
 
 function nextId(items: { id: number }[]) {
@@ -198,6 +208,15 @@ function readFile(file: File) {
   });
 }
 
+function activePromotion() {
+  const now = Date.now();
+  return (
+    store.promotions
+      .filter((item) => item.isActive && new Date(item.startsAt).getTime() <= now && new Date(item.endsAt).getTime() >= now)
+      .sort((a, b) => b.percent - a.percent || new Date(a.endsAt).getTime() - new Date(b.endsAt).getTime())[0] ?? null
+  );
+}
+
 export async function demoCall(path: string, init: RequestInit = {}): Promise<unknown> {
   const method = (init.method ?? "GET").toUpperCase();
   const url = new URL(path, "http://demo.local");
@@ -230,12 +249,17 @@ export async function demoCall(path: string, init: RequestInit = {}): Promise<un
   if (route === "/api/auth/me") return admin;
 
   if (route === "/api/offers") {
-    return { promotion: store.promotions.find((item) => item.isActive) ?? null, banner: store.banner.isActive ? store.banner : { text: "", href: "", isActive: false } };
+    return { promotion: activePromotion(), banner: store.banner.isActive ? store.banner : { text: "", href: "", isActive: false } };
   }
 
   if (route === "/api/orders" && method === "GET") return store.orders;
   if (route === "/api/orders" && method === "POST") {
     if (!body.acceptedTerms) throw new Error("Потвърдете, че приемате условията.");
+    const courier = String(body.courier ?? "econt") === "boxnow" ? "boxnow" : "econt";
+    if (courier === "boxnow" && String(body.paymentMethod ?? "card") !== "card") {
+      throw new Error("BOX NOW се плаща само с карта.");
+    }
+    if (courier === "boxnow" && !body.officeCode) throw new Error("Изберете автомат на BOX NOW.");
     const order: Order = {
       id: nextId(store.orders),
       number: String(body.number ?? `RN-DEMO-${1100 + store.orders.length}`),
@@ -245,14 +269,16 @@ export async function demoCall(path: string, init: RequestInit = {}): Promise<un
       city: String(body.city ?? ""),
       address: String(body.address ?? ""),
       note: String(body.note ?? ""),
-      paymentMethod: String(body.paymentMethod ?? "card"),
-      deliveryType: String(body.deliveryType ?? "address"),
+      paymentMethod: courier === "boxnow" ? "card" : String(body.paymentMethod ?? "card"),
+      courier,
+      deliveryType: courier === "boxnow" ? "locker" : String(body.deliveryType ?? "address"),
       officeCode: (body.officeCode as string | null) ?? null,
       officeName: (body.officeName as string | null) ?? null,
       total: Number(body.total ?? 0),
       promoCode: (body.promoCode as string | null) ?? null,
       discountPercent: 0,
       status: "new",
+      isTest: String(body.email ?? "").trim().toLowerCase() === "admin@rosinedelcheva.com",
       trackingCode: null,
       labelUrl: null,
       createdAt: new Date().toISOString(),
@@ -264,12 +290,52 @@ export async function demoCall(path: string, init: RequestInit = {}): Promise<un
   }
   if (route === "/api/orders/mine") return store.orders.slice(0, 2);
 
+  const deleteMatch = route.match(/^\/api\/orders\/(\d+)$/);
+  if (deleteMatch && method === "DELETE") {
+    const id = Number(deleteMatch[1]);
+    const order = store.orders.find((item) => item.id === id);
+    if (!order) throw new Error("Поръчката не е намерена.");
+    if (!order.isTest && order.email.trim().toLowerCase() !== "admin@rosinedelcheva.com") {
+      throw new Error("Само тестова поръчка може да се изтрие.");
+    }
+    store.orders = store.orders.filter((item) => item.id !== id);
+    return {};
+  }
+
   const statusMatch = route.match(/^\/api\/orders\/(\d+)\/status$/);
   if (statusMatch && method === "PATCH") {
     const order = store.orders.find((item) => item.id === Number(statusMatch[1]));
     if (!order) throw new Error("Поръчката не е намерена.");
     order.status = String(body.status ?? order.status);
     order.history.push({ status: order.status, note: String(body.note ?? ""), at: new Date().toISOString() });
+    return order;
+  }
+
+  const officeReminderMatch = route.match(/^\/api\/orders\/(\d+)\/office-reminder$/);
+  if (officeReminderMatch && method === "POST") {
+    const order = store.orders.find((item) => item.id === Number(officeReminderMatch[1]));
+    if (!order) throw new Error("Поръчката не е намерена.");
+    if (!order.email.includes("@")) throw new Error("Поръчката няма имейл.");
+    order.history.push({
+      status: order.status,
+      note: "Изпратено напомняне: пратката е в офис на куриер.",
+      at: new Date().toISOString(),
+    });
+    return order;
+  }
+
+  const reviewReminderMatch = route.match(/^\/api\/orders\/(\d+)\/review-reminder$/);
+  if (reviewReminderMatch && method === "POST") {
+    const order = store.orders.find((item) => item.id === Number(reviewReminderMatch[1]));
+    if (!order) throw new Error("Поръчката не е намерена.");
+    if (order.status !== "completed") throw new Error("Напомняне за отзив се праща само за завършена поръчка.");
+    if (!order.email.includes("@")) throw new Error("Поръчката няма имейл.");
+    if (store.reviews.some((item) => item.orderId === order.id)) throw new Error("За тази поръчка вече има отзив.");
+    order.history.push({
+      status: order.status,
+      note: "Изпратено напомняне за отзив.",
+      at: new Date().toISOString(),
+    });
     return order;
   }
 
@@ -299,6 +365,15 @@ export async function demoCall(path: string, init: RequestInit = {}): Promise<un
   }
 
   if (route === "/api/blog/manage") return store.blog;
+  if (route === "/api/blog" && method === "GET") {
+    return store.blog.filter((post) => post.isPublished).sort((a, b) => b.date.localeCompare(a.date));
+  }
+  const blogSlug = route.match(/^\/api\/blog\/([^/]+)$/);
+  if (blogSlug && method === "GET" && !/^\d+$/.test(blogSlug[1])) {
+    const published = store.blog.find((item) => item.slug === decodeURIComponent(blogSlug[1]) && item.isPublished);
+    if (!published) throw new Error("Статията не е намерена.");
+    return published;
+  }
   if (route === "/api/blog" && method === "POST") {
     const post = { id: nextId(store.blog), isPublished: true, ...(body as object) };
     store.blog.unshift(post as (typeof store.blog)[number]);
@@ -346,11 +421,15 @@ export async function demoCall(path: string, init: RequestInit = {}): Promise<un
     const code = String(body.code ?? "").trim().toUpperCase();
     const subtotal = Number(body.subtotal ?? 0);
     const match = store.codes.find((item) => item.code === code && item.isActive);
-    const promotion = store.promotions.find((item) => item.isActive);
+    const promotion = activePromotion();
+    if (code && promotion && promotion.percent > 0) {
+      const total = Math.round((subtotal - (subtotal * promotion.percent) / 100) * 100) / 100;
+      return { ok: true, message: `Промокодът не се комбинира с отстъпката −${promotion.percent}%.`, percent: promotion.percent, code: null, subtotal, total };
+    }
     const percent = match?.percent ?? promotion?.percent ?? 0;
     const total = Math.round((subtotal - (subtotal * percent) / 100) * 100) / 100;
     if (code && !match) return { ok: false, message: "Този код не е валиден.", percent: 0, subtotal, total: subtotal };
-    return { ok: true, message: percent > 0 ? `${match?.code ?? promotion?.name} · −${percent}%` : "Няма активна отстъпка.", percent, subtotal, total };
+    return { ok: true, message: percent > 0 ? `${match?.code ?? promotion?.name} · −${percent}%` : "Няма активна отстъпка.", percent, code: match?.code ?? null, subtotal, total };
   }
   if (route === "/api/banner" && method === "GET") return store.banner;
   if (route === "/api/banner" && method === "PUT") {
@@ -363,14 +442,25 @@ export async function demoCall(path: string, init: RequestInit = {}): Promise<un
     if (!email.includes("@") || !email.includes(".")) throw new Error("Въведете валиден имейл.");
     const subscriber = { id: nextId(store.subscribers), email, createdAt: new Date().toISOString() };
     store.subscribers.unshift(subscriber);
-    return subscriber;
+    return { sent: true };
+  }
+  if (route === "/api/newsletter/unsubscribe") return { unsubscribed: true };
+  const subscriberMatch = route.match(/^\/api\/newsletter\/(\d+)$/);
+  if (subscriberMatch && method === "DELETE") {
+    store.subscribers = store.subscribers.filter((item) => item.id !== Number(subscriberMatch[1]));
+    return { removed: true };
   }
   if (route === "/api/campaigns" && method === "GET") return store.campaigns;
   if (route === "/api/campaigns" && method === "POST") {
+    const template = String(body.template ?? "custom");
+    if (template !== "november-20" && template !== "custom") throw new Error("Избери шаблон за писмото.");
+    const subject = template === "november-20" ? "20% отстъпка до края на декември" : String(body.subject ?? "").trim();
+    const text = template === "november-20" ? "20% до 31 декември, без код" : String(body.body ?? "").trim();
+    if (template === "custom" && (!subject || !text)) throw new Error("Тема и текст са задължителни.");
     const campaign = {
       id: nextId(store.campaigns),
-      subject: String(body.subject ?? ""),
-      body: String(body.body ?? ""),
+      subject,
+      body: text,
       recipients: store.subscribers.length,
       status: store.subscribers.length ? "sent" : "empty",
       createdAt: new Date().toISOString(),
@@ -417,13 +507,36 @@ export async function demoCall(path: string, init: RequestInit = {}): Promise<un
     return review;
   }
   if (route === "/api/messages" && method === "POST") return { id: 1 };
-  if (route === "/api/courier/offices") {
-    const city = url.searchParams.get("city") || "София";
-    return [
-      { code: "1001", name: `${city} Център`, kind: "office", address: "ул. Примерна 1", city, hours: "09:00–18:00" },
-      { code: "1702", name: `Еконтомат ${city}`, kind: "aps", address: "бул. Пример 8", city, hours: "00:00–24:00" },
-      { code: "1801", name: `${city} Econt Drive`, kind: "drive", address: "Околовръстен път", city, hours: "08:00–20:00" },
+  if (route === "/api/courier/boxnow/offices" || route === "/api/courier/boxnow/locator") {
+    const points = [
+      { code: "1842", name: "BOX NOW - Сграда SIVEN", kind: "locker", address: "бул. Черни връх 47А, 1407", city: "София", hours: "24/7", latitude: 42.66246, longitude: 23.31789 },
+      { code: "2104", name: "BOX NOW - Пловдив Център", kind: "locker", address: "ул. Главна 10, 4000", city: "Пловдив", hours: "24/7", latitude: 42.15, longitude: 24.75 },
+      { code: "3301", name: "BOX NOW - Варна Морска", kind: "locker", address: "ул. Морска 3, 9000", city: "Варна", hours: "24/7", latitude: 43.2141, longitude: 27.9147 },
     ];
+    if (route === "/api/courier/boxnow/locator") return points;
+    const q = (url.searchParams.get("q") || "").toLocaleLowerCase("bg");
+    if (q.length >= 2) {
+      return points.filter((office) => `${office.name} ${office.address} ${office.city}`.toLocaleLowerCase("bg").includes(q));
+    }
+    const city = url.searchParams.get("city") || "";
+    return city ? points.filter((office) => office.city === city) : [];
+  }
+  if (route === "/api/courier/offices" || route === "/api/courier/locator") {
+    const points = [
+      { code: "1001", name: "София Център", kind: "office", address: "ул. Примерна 1", city: "София", hours: "09:00–18:00", latitude: 42.6977, longitude: 23.3219 },
+      { code: "1702", name: "Еконтомат София", kind: "aps", address: "бул. Пример 8", city: "София", hours: "00:00–24:00", latitude: 42.671, longitude: 23.318 },
+      { code: "1801", name: "София Econt Drive", kind: "drive", address: "Околовръстен път", city: "София", hours: "08:00–20:00", latitude: 42.65, longitude: 23.38 },
+      { code: "4001", name: "Пловдив Център", kind: "office", address: "ул. Главна 2", city: "Пловдив", hours: "09:00–18:00", latitude: 42.1354, longitude: 24.7453 },
+      { code: "4702", name: "Еконтомат Пловдив", kind: "aps", address: "бул. Марица 4", city: "Пловдив", hours: "00:00–24:00", latitude: 42.15, longitude: 24.75 },
+      { code: "9001", name: "Варна Център", kind: "office", address: "ул. Морска 3", city: "Варна", hours: "09:00–18:00", latitude: 43.2141, longitude: 27.9147 },
+    ];
+    if (route === "/api/courier/locator") return points;
+    const q = (url.searchParams.get("q") || "").toLocaleLowerCase("bg");
+    if (q.length >= 2) {
+      return points.filter((office) => `${office.name} ${office.address} ${office.city}`.toLocaleLowerCase("bg").includes(q));
+    }
+    const city = url.searchParams.get("city") || "";
+    return city ? points.filter((office) => office.city === city) : [];
   }
   if (route === "/api/courier/cities") {
     const query = (url.searchParams.get("q") || "").toLocaleLowerCase("bg");
@@ -439,11 +552,26 @@ export async function demoCall(path: string, init: RequestInit = {}): Promise<un
     const query = (url.searchParams.get("q") || "").toLocaleLowerCase("bg");
     return ["ул. Витоша", "бул. България", "ул. Граф Игнатиев"].filter((street) => street.toLocaleLowerCase("bg").includes(query));
   }
-  if (route === "/api/courier/quote") {
-    const office = String(body.deliveryType ?? "") === "office";
-    const cod = String(body.paymentMethod ?? "") === "cod" ? 1.08 : 0;
-    const amount = Math.round(((office ? 4.1 : 5.62) + cod) * 100) / 100;
-    return { amount, currency: "EUR", description: office ? "До офис или еконтомат" : "До адрес" };
+  if (route === "/api/courier/quote" || route === "/api/courier/compare") {
+    const cod = String(body.paymentMethod ?? "") === "cod";
+    const side = (office: boolean) => {
+      const courier = office ? 4.55 : 5.62;
+      const codFee = cod ? 0.61 : 0;
+      return {
+        amount: Math.round((courier + codFee) * 100) / 100,
+        currency: "EUR",
+        description: office ? "До офис или еконтомат" : "До адрес",
+        courier,
+        codFee,
+      };
+    };
+    if (route === "/api/courier/compare") {
+      return { office: side(true), address: side(false), officeMessage: null, addressMessage: null };
+    }
+    return side(String(body.deliveryType ?? "") === "office");
+  }
+  if (route === "/api/courier/account" && method === "GET") {
+    return { demo: true, name: "", template: "", officeCode: "", officeName: "", officeAddress: "" };
   }
   if (route === "/api/courier" && method === "GET") return store.courier;
   if (route === "/api/courier" && method === "PUT") {
@@ -458,6 +586,15 @@ export async function demoCall(path: string, init: RequestInit = {}): Promise<un
   const labelMatch = route.match(/^\/api\/courier\/orders\/(\d+)\/label$/);
   if (labelMatch) {
     const order = store.orders.find((item) => item.id === Number(labelMatch[1]));
+    if (method === "DELETE") {
+      if (!order?.trackingCode) throw new Error("Няма товарителница за изтриване.");
+      if (["shipped", "completed", "unclaimed", "returned"].includes(order.status)) {
+        throw new Error("Пратката вече е изпратена. Товарителницата не може да се изтрие.");
+      }
+      order.trackingCode = null;
+      order.labelUrl = null;
+      return order;
+    }
     if (order) {
       order.trackingCode = order.trackingCode || `EC${order.id}000BG`;
       order.labelUrl = "#";
@@ -475,6 +612,11 @@ export async function demoCall(path: string, init: RequestInit = {}): Promise<un
   }
   if (route.endsWith("/test")) throw new Error("SMTP не е настроен. Прегледът е готов, но писмото не може да излезе.");
   if (route === "/api/uploads") return { url: "/images/product-box.webp", kind: "image" };
+  if (route === "/api/carts" && method === "GET") return [];
+  if (route === "/api/visitors/stats") {
+    return { visitors: 0, newVisitors: 0, returning: 0, sessions: 0, pageViews: 0, sources: [], pages: [], days: [] };
+  }
+  if (route === "/api/visitors" && method === "GET") return [];
 
   throw new Error("Тази заявка не е част от демото.");
 }

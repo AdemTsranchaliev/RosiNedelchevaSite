@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { mediaSrc } from "@/lib/public-path";
 import { api } from "@/lib/session";
+import { FilterSelect, Pager, usePaged } from "./ListControls";
 
 export type ProductReview = {
   id: number;
@@ -51,6 +52,7 @@ export function ReviewsPanel({
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [ratingFilter, setRatingFilter] = useState<"all" | "5" | "4" | "low">("all");
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState("");
 
@@ -59,9 +61,13 @@ export function ReviewsPanel({
   const needle = query.trim().toLowerCase();
   const visible = reviews.filter((item) => {
     if (filter !== "all" && item.status !== filter) return false;
+    if (ratingFilter === "5" && item.rating !== 5) return false;
+    if (ratingFilter === "4" && item.rating !== 4) return false;
+    if (ratingFilter === "low" && item.rating > 3) return false;
     if (!needle) return true;
     return `${item.authorName} ${item.city} ${item.email} ${item.orderNumber} ${item.body}`.toLowerCase().includes(needle);
   });
+  const paged = usePaged(visible, [filter, ratingFilter, needle]);
 
   async function setStatus(id: number, status: string) {
     setBusyId(id);
@@ -107,6 +113,17 @@ export function ReviewsPanel({
             {item.label}
           </button>
         ))}
+        <FilterSelect
+          label="Оценка"
+          value={ratingFilter}
+          onChange={setRatingFilter}
+          options={[
+            { id: "all", label: "Всички оценки" },
+            { id: "5", label: "5 звезди" },
+            { id: "4", label: "4 звезди" },
+            { id: "low", label: "3 и по-малко" },
+          ]}
+        />
       </div>
       {error ? <p className="mt-3 text-sm text-rose-700">{error}</p> : null}
 
@@ -116,7 +133,7 @@ export function ReviewsPanel({
         <p className="mt-6 text-sm text-slate-500">Няма ревюта за този филтър.</p>
       ) : (
         <ul className="mt-4 divide-y divide-slate-100 overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
-          {visible.map((review) => {
+          {paged.items.map((review) => {
             const busy = busyId === review.id;
             return (
               <li key={review.id} className="flex flex-wrap items-start gap-x-4 gap-y-3 px-4 py-3">
@@ -171,6 +188,7 @@ export function ReviewsPanel({
           })}
         </ul>
       )}
+      <Pager paged={paged} unit="ревюта" />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Monogram } from "@/components/BrandMark";
 import { NewsletterForm } from "@/components/NewsletterForm";
 import { CookieSettingsButton } from "@/components/CookieConsent";
+import { SocialIcon } from "@/components/SocialIcon";
 import { footerNav, legalLinks, site, socials } from "@/lib/content";
 
 function LineIcon({ children }: { children: React.ReactNode }) {
@@ -12,47 +13,11 @@ function LineIcon({ children }: { children: React.ReactNode }) {
   );
 }
 
-function PhoneIcon() {
-  return (
-    <LineIcon>
-      <path
-        d="M8.2 4.8h2.2l1.2 2.8-1.4 1.2a12.2 12.2 0 0 0 5 5l1.2-1.4 2.8 1.2v2.2c0 .8-.6 1.4-1.4 1.4A13.6 13.6 0 0 1 6.8 6.2c0-.8.6-1.4 1.4-1.4Z"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-    </LineIcon>
-  );
-}
-
 function MailIcon() {
   return (
     <LineIcon>
       <rect x="3.5" y="5.5" width="17" height="13" stroke="currentColor" strokeWidth="1.4" />
       <path d="m4 7 8 6 8-6" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-    </LineIcon>
-  );
-}
-
-function SocialIcon({ id }: { id: string }) {
-  if (id === "instagram") {
-    return (
-      <LineIcon>
-        <rect x="4" y="4" width="16" height="16" rx="4" stroke="currentColor" strokeWidth="1.4" />
-        <circle cx="12" cy="12" r="3.4" stroke="currentColor" strokeWidth="1.4" />
-        <circle cx="17.2" cy="6.8" r="0.8" fill="currentColor" />
-      </LineIcon>
-    );
-  }
-
-  return (
-    <LineIcon>
-      <path
-        d="M14 8.5V7.2A2.2 2.2 0 0 1 16.2 5H18v3h-1.6c-.4 0-.6.2-.6.6V11H18l-.4 3h-2.2v7h-3v-7H10v-3h2.4V8.5Z"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinejoin="round"
-      />
     </LineIcon>
   );
 }
@@ -100,17 +65,8 @@ export function Footer() {
             <div className="min-w-0 md:col-span-4">
               <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-accent">Контакт</p>
               <a
-                href={site.phoneHref}
-                className="mt-4 flex items-center gap-2.5 text-[15px] font-light text-ink transition hover:text-accent"
-              >
-                <span className="text-accent">
-                  <PhoneIcon />
-                </span>
-                {site.phone}
-              </a>
-              <a
                 href={site.emailHref}
-                className="mt-2.5 flex min-w-0 items-center gap-2.5 text-[15px] font-light text-ink-soft transition hover:text-ink"
+                className="mt-4 flex min-w-0 items-center gap-2.5 text-[15px] font-light text-ink-soft transition hover:text-ink"
               >
                 <span className="text-accent">
                   <MailIcon />
@@ -119,19 +75,17 @@ export function Footer() {
               </a>
 
               <p className="mt-8 text-[11px] font-medium uppercase tracking-[0.2em] text-accent">Социални</p>
-              <ul className="mt-4 space-y-2.5">
+              <ul className="mt-4 flex flex-wrap gap-2">
                 {socials.map((item) => (
                   <li key={item.id}>
                     <a
                       href={item.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2.5 text-[15px] font-light text-ink-soft transition hover:text-ink"
+                      aria-label={item.label}
+                      className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-paper-2/70 text-clay transition hover:-translate-y-0.5 hover:border-clay hover:bg-clay hover:text-paper"
                     >
-                      <span className="text-accent">
-                        <SocialIcon id={item.id} />
-                      </span>
-                      {item.label}
+                      <SocialIcon id={item.id} className="h-4 w-4" />
                     </a>
                   </li>
                 ))}

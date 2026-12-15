@@ -2,53 +2,18 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { ContactForm } from "@/components/ContactForm";
 import { JsonLd } from "@/components/JsonLd";
+import { SocialIcon } from "@/components/SocialIcon";
 import { site, siteImages, socials } from "@/lib/content";
 import { breadcrumbSchema, contactPageSchema, pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
   title: "Контакти",
   description:
-    "Свържете се с Росица Неделчева — телефон, имейл, Instagram и Facebook, или оставете запитване за картите и терапията.",
+    "Свържете се с Росица Неделчева — имейл, Instagram, Facebook и TikTok, или оставете запитване за картите и терапията.",
   path: "/kontakti",
   image: "/images/site/rosi-desk.webp",
   imageAlt: "Росица Неделчева",
 });
-
-function SocialIcon({ id }: { id: string }) {
-  if (id === "instagram") {
-    return (
-      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" aria-hidden>
-        <rect x="4" y="4" width="16" height="16" rx="4" stroke="currentColor" strokeWidth="1.4" />
-        <circle cx="12" cy="12" r="3.4" stroke="currentColor" strokeWidth="1.4" />
-        <circle cx="17.2" cy="6.8" r="0.8" fill="currentColor" />
-      </svg>
-    );
-  }
-
-  return (
-    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" aria-hidden>
-      <path
-        d="M14 8.5V7.2A2.2 2.2 0 0 1 16.2 5H18v3h-1.6c-.4 0-.6.2-.6.6V11H18l-.4 3h-2.2v7h-3v-7H10v-3h2.4V8.5Z"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function PhoneIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden>
-      <path
-        d="M8.2 4.8h2.2l1.2 2.8-1.4 1.2a12.2 12.2 0 0 0 5 5l1.2-1.4 2.8 1.2v2.2c0 .8-.6 1.4-1.4 1.4A13.6 13.6 0 0 1 6.8 6.2c0-.8.6-1.4 1.4-1.4Z"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 function MailIcon() {
   return (
@@ -60,12 +25,6 @@ function MailIcon() {
 }
 
 const channels = [
-  {
-    label: "Телефон",
-    value: site.phone,
-    href: site.phoneHref,
-    icon: <PhoneIcon />,
-  },
   {
     label: "Имейл",
     value: site.email,
@@ -92,7 +51,7 @@ export default function ContactPage() {
           <div className="mt-5 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
             <h1 className="font-display text-4xl leading-[1.02] tracking-tight md:text-6xl">Свържете се</h1>
             <p className="max-w-sm text-[15px] font-light leading-relaxed text-ink-soft">
-              За картите, индивидуални сесии или събития. Обадете се, пишете или оставете запитване.
+              За картите, индивидуални сесии или събития. Пишете или оставете запитване.
             </p>
           </div>
 
@@ -143,17 +102,22 @@ export default function ContactPage() {
                   <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-mute">
                     Социални мрежи
                   </p>
-                  <ul className="mt-3 grid grid-cols-2 gap-2">
+                  <ul className="mt-4 grid grid-cols-3 gap-3">
                     {socials.map((item) => (
                       <li key={item.id}>
                         <a
                           href={item.href}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex h-12 items-center justify-center gap-2 border border-ink/15 bg-paper/70 text-[12px] font-medium uppercase tracking-[0.14em] text-ink transition hover:border-clay hover:bg-clay hover:text-paper"
+                          aria-label={item.label}
+                          className="group flex flex-col items-center gap-2.5"
                         >
-                          <SocialIcon id={item.id} />
-                          {item.label}
+                          <span className="flex h-14 w-14 items-center justify-center rounded-full border border-ink/10 bg-paper text-clay shadow-[0_10px_24px_-16px_rgba(58,50,44,0.9)] transition duration-200 group-hover:-translate-y-0.5 group-hover:bg-clay group-hover:text-paper">
+                            <SocialIcon id={item.id} className="h-6 w-6" />
+                          </span>
+                          <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-ink/70 transition group-hover:text-ink">
+                            {item.label}
+                          </span>
                         </a>
                       </li>
                     ))}

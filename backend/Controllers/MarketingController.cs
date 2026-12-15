@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using RosiNedelcheva.Api.Models;
 using RosiNedelcheva.Api.Services;
 
@@ -11,11 +12,17 @@ public class MarketingController : ControllerBase
 {
     private readonly AppStore _store;
     private readonly ShopMail _shop;
+    private readonly EmailTemplates _templates;
+    private readonly UnsubscribeTokens _unsubscribe;
+    private readonly IMemoryCache _cache;
 
-    public MarketingController(AppStore store, ShopMail shop)
+    public MarketingController(AppStore store, ShopMail shop, EmailTemplates templates, UnsubscribeTokens unsubscribe, IMemoryCache cache)
     {
         _store = store;
         _shop = shop;
+        _templates = templates;
+        _unsubscribe = unsubscribe;
+        _cache = cache;
     }
 
     [HttpGet("offers")]
@@ -41,7 +48,7 @@ public class MarketingController : ControllerBase
     }
 
     [HttpPost("newsletter")]
-    public async Task<ActionResult<Subscriber>> Subscribe([FromBody] SubscribeRequest request)
+    public async Task<ActionResult> Subscribe([FromBody] SubscribeRequest request)
     {
         var email = request.Email?.Trim() ?? "";
         if (!email.Contains('@') || !email.Contains('.'))
@@ -49,15 +56,42 @@ public class MarketingController : ControllerBase
             return BadRequest(new { message = "Въведете валиден имейл." });
         }
 
-        var existing = _store.Subscribers().Any(item => string.Equals(item.Email, email, StringComparison.OrdinalIgnoreCase));
         var subscriber = _store.AddSubscriber(email);
-        if (!existing)
+
+        // One letter per address every 10 minutes, so the form cannot flood someone's inbox.
+        var throttle = $"newsletter-mail:{subscriber.Email}";
+        if (_cache.TryGetValue(throttle, out _))
         {
-            await _shop.Newsletter(subscriber.Email);
+            return Ok(new { sent = true });
         }
 
-        return Ok(subscriber);
+        _cache.Set(throttle, true, TimeSpan.FromMinutes(10));
+        var sent = await _shop.Newsletter(subscriber.Email);
+        if (!sent)
+        {
+            _cache.Remove(throttle);
+        }
+
+        return Ok(new { sent });
     }
+
+    [HttpPost("newsletter/unsubscribe")]
+    public ActionResult Unsubscribe([FromBody] UnsubscribeRequest request)
+    {
+        var email = _unsubscribe.Read(request.Token);
+        if (email is null)
+        {
+            return BadRequest(new { message = "Линкът за отписване не е валиден." });
+        }
+
+        _store.RemoveSubscriber(email);
+        return Ok(new { unsubscribed = true });
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpDelete("newsletter/{id:int}")]
+    public ActionResult RemoveSubscriber(int id) =>
+        _store.RemoveSubscriber(id) ? Ok(new { removed = true }) : NotFound();
 
     [Authorize(Roles = "Admin")]
     [HttpGet("promotions")]
@@ -125,18 +159,75 @@ public class MarketingController : ControllerBase
 
     [Authorize(Roles = "Admin")]
     [HttpPost("campaigns")]
-    public ActionResult<EmailCampaign> Send([FromBody] EmailCampaign campaign)
+    public async Task<ActionResult<EmailCampaign>> Send([FromBody] CampaignRequest request)
     {
-        if (string.IsNullOrWhiteSpace(campaign.Subject) || string.IsNullOrWhiteSpace(campaign.Body))
+        var template = string.IsNullOrWhiteSpace(request.Template) ? "custom" : request.Template.Trim();
+        if (template is not ("november-20" or "custom"))
         {
-            return BadRequest(new { message = "Тема и текст са задължителни." });
+            return BadRequest(new { message = "Избери шаблон за писмото." });
         }
 
-        var audience = _store.Audience();
-        campaign.Recipients = audience.Count;
-        campaign.Status = audience.Count == 0 ? "empty" : "sent";
+        string subject;
+        string body;
+        if (template == "november-20")
+        {
+            subject = _templates.NovemberOffer("abonat@example.com").Subject;
+            body = $"{PromoCode.NovemberPercent}% до 31 декември, без код";
+        }
+        else
+        {
+            subject = request.Subject?.Trim() ?? "";
+            body = request.Body?.Trim() ?? "";
+            if (subject.Length == 0 || body.Length == 0)
+            {
+                return BadRequest(new { message = "Тема и текст са задължителни." });
+            }
+        }
+
+        var subscribers = _store.Subscribers()
+            .Select(item => item.Email.Trim().ToLowerInvariant())
+            .Where(email => email.Contains('@'))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var campaign = new EmailCampaign
+        {
+            Subject = subject,
+            Body = body,
+            Recipients = 0,
+            Status = subscribers.Count == 0 ? "empty" : "saved"
+        };
+
+        if (subscribers.Count == 0)
+        {
+            return Ok(_store.AddCampaign(campaign));
+        }
+
+        if (!_shop.CanSend)
+        {
+            return BadRequest(new { message = "Имейлът още не е свързан. Писмото не е изпратено." });
+        }
+
+        var sent = 0;
+        foreach (var email in subscribers)
+        {
+            var rendered = template == "november-20"
+                ? _templates.NovemberOffer(email)
+                : _templates.CustomCampaign(email, subject, body);
+            if (await _shop.Deliver(email, rendered)) sent++;
+        }
+
+        campaign.Recipients = sent;
+        campaign.Status = sent == 0 ? "failed" : sent < subscribers.Count ? "partial" : "sent";
         return Ok(_store.AddCampaign(campaign));
     }
+}
+
+public class CampaignRequest
+{
+    public string? Template { get; set; }
+    public string? Subject { get; set; }
+    public string? Body { get; set; }
 }
 
 public class QuoteRequest
@@ -144,6 +235,11 @@ public class QuoteRequest
     public decimal Subtotal { get; set; }
     public string? Code { get; set; }
     public List<OrderLine>? Items { get; set; }
+}
+
+public class UnsubscribeRequest
+{
+    public string? Token { get; set; }
 }
 
 public class SubscribeRequest

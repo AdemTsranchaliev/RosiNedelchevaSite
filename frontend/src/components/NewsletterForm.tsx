@@ -1,12 +1,61 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
+import { site } from "@/lib/content";
 import { api } from "@/lib/session";
+
+export const OFFER_KEY = "rn-newsletter-offer";
+export const OFFER_SUBSCRIBED = "subscribed";
+
+export async function subscribeToNewsletter(email: string) {
+  const { sent } = await api<{ sent: boolean }>("/api/newsletter", { method: "POST", body: JSON.stringify({ email }) });
+  try {
+    localStorage.setItem(OFFER_KEY, OFFER_SUBSCRIBED);
+  } catch {
+    // The subscription is saved even if the browser blocks storage.
+  }
+  return sent;
+}
+
+export function NewsletterResult({ email, sent }: { email: string; sent: boolean }) {
+  if (!sent) {
+    return (
+      <p className="mt-3 break-words text-sm font-light leading-relaxed text-ink-soft">
+        Записахме <span className="font-medium text-ink">{email}</span>, но писмото с кода не успя да тръгне. Пишете ни на{" "}
+        <a href={site.emailHref} className="underline underline-offset-2 transition hover:text-ink">
+          {site.email}
+        </a>{" "}
+        и ще ви го изпратим.
+      </p>
+    );
+  }
+
+  return (
+    <div className="mt-3 break-words text-sm font-light leading-relaxed text-ink-soft">
+      <p>
+        Изпратихме код за 15% отстъпка на <span className="font-medium text-ink">{email}</span>.
+      </p>
+      <p className="mt-2">Писмото е от „Росица Неделчева“. Ако не го виждате до няколко минути, проверете папките „Спам“ и „Промоции“.</p>
+    </div>
+  );
+}
+
+export function NewsletterConsent({ className = "" }: { className?: string }) {
+  return (
+    <p className={`text-[12px] font-light leading-relaxed text-mute ${className}`}>
+      С изпращането на имейла се съгласявате да получавате маркетингови съобщения по имейл. Може да се отпишете по всяко време с линка в писмата.{" "}
+      <Link href="/poveritelnost" className="underline underline-offset-2 transition hover:text-ink">
+        Поверителност
+      </Link>
+    </p>
+  );
+}
 
 export function NewsletterForm() {
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
-  const [done, setDone] = useState(false);
+  const [result, setResult] = useState<{ email: string; sent: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(event: React.FormEvent) {
@@ -14,7 +63,7 @@ export function NewsletterForm() {
     setBusy(true);
     setNote("");
     try {
-      await api("/api/newsletter", { method: "POST", body: JSON.stringify({ email }) });
+      setResult({ email: email.trim(), sent: await subscribeToNewsletter(email) });
     } catch {
       setBusy(false);
       setNote("Въведете валиден имейл.");
@@ -22,7 +71,6 @@ export function NewsletterForm() {
     }
     setBusy(false);
     setEmail("");
-    setDone(true);
   }
 
   return (
@@ -33,16 +81,14 @@ export function NewsletterForm() {
             Бюлетин
           </h2>
           <p className="mt-4 max-w-sm text-sm font-light leading-relaxed text-ink-soft">
-            Новини за картите и практиката.
+            Запишете се и ще ви изпратим на имейла код за 15% отстъпка за картите.
           </p>
         </div>
 
-        {done ? (
+        {result ? (
           <div className="border-l border-accent/50 pl-5">
-            <p className="font-display text-2xl tracking-tight text-ink">Записани сте.</p>
-            <p className="mt-2 text-sm font-light leading-relaxed text-ink-soft">
-              Ще получавате бюлетина на този имейл.
-            </p>
+            <p className="font-display text-2xl tracking-tight text-ink">{result.sent ? "Кодът е изпратен" : "Записани сте"}</p>
+            <NewsletterResult email={result.email} sent={result.sent} />
           </div>
         ) : (
           <form onSubmit={onSubmit} className="w-full max-w-md lg:max-w-none">
@@ -73,7 +119,7 @@ export function NewsletterForm() {
                 {note}
               </p>
             ) : (
-              <p className="mt-3 text-[12px] font-light text-mute">Само за хората, които сами се запишат.</p>
+              <NewsletterConsent className="mt-3" />
             )}
           </form>
         )}

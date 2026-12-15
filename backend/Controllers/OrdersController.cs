@@ -18,11 +18,15 @@ public class OrdersController : ControllerBase
     private readonly MailService _mail;
     private readonly ShopMail _shop;
     private readonly EmailTemplates _templates;
+    private readonly CustomerScreening _screening;
+    private readonly OrderNotices _notices;
     private readonly MetaConversionsService _meta;
     private readonly CardPaymentService _cards;
+    private readonly VisitorStore _visitors;
+    private readonly BoxNowLabelService _boxnowLabels;
     private readonly ILogger<OrdersController> _logger;
 
-    public OrdersController(AppStore store, EcontService econt, NekorektenService nekorekten, MailService mail, ShopMail shop, EmailTemplates templates, MetaConversionsService meta, CardPaymentService cards, ILogger<OrdersController> logger)
+    public OrdersController(AppStore store, EcontService econt, NekorektenService nekorekten, MailService mail, ShopMail shop, EmailTemplates templates, CustomerScreening screening, OrderNotices notices, MetaConversionsService meta, CardPaymentService cards, VisitorStore visitors, BoxNowLabelService boxnowLabels, ILogger<OrdersController> logger)
     {
         _store = store;
         _econt = econt;
@@ -30,8 +34,12 @@ public class OrdersController : ControllerBase
         _mail = mail;
         _shop = shop;
         _templates = templates;
+        _screening = screening;
+        _notices = notices;
         _meta = meta;
         _cards = cards;
+        _visitors = visitors;
+        _boxnowLabels = boxnowLabels;
         _logger = logger;
     }
 
@@ -54,6 +62,7 @@ public class OrdersController : ControllerBase
         }
 
         order.UserId = CurrentUserId();
+        ApplyCatalogPrices(order);
         var subtotal = order.Items.Sum(item => item.Price * item.Quantity);
         var quote = _store.Quote(subtotal, order.PromoCode, order.Items);
         if (!string.IsNullOrWhiteSpace(order.PromoCode) && !quote.Ok)
@@ -63,17 +72,38 @@ public class OrdersController : ControllerBase
 
         order.DiscountPercent = quote.Percent;
         order.PromoCode = quote.Code;
+        order.Courier = string.Equals(order.Courier, "boxnow", StringComparison.OrdinalIgnoreCase) ? "boxnow" : "econt";
         ShippingQuote shipping;
-        try
+        if (order.Courier == "boxnow")
         {
-            shipping = await _econt.QuoteShipping(_store.Courier(), order, quote.Total);
+            if (!string.Equals(order.PaymentMethod, "card", StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(new { message = "BOX NOW се плаща само с карта." });
+            }
+
+            if (string.IsNullOrWhiteSpace(order.OfficeCode))
+            {
+                return BadRequest(new { message = "Изберете автомат на BOX NOW." });
+            }
+
+            order.PaymentMethod = "card";
+            order.DeliveryType = "locker";
+            shipping = new ShippingQuote(0, "EUR", "Безплатна доставка с BOX NOW", 0, 0);
         }
-        catch (Exception exception)
+        else
         {
-            return BadRequest(new { message = exception.Message });
+            try
+            {
+                shipping = await _econt.QuoteShipping(_store.Courier(), order, quote.Total);
+            }
+            catch (Exception exception)
+            {
+                return BadRequest(new { message = exception.Message });
+            }
         }
 
         order.Shipping = shipping.Amount;
+        order.CodFee = shipping.CodFee > shipping.Amount ? shipping.Amount : shipping.CodFee;
         order.Total = quote.Total + shipping.Amount;
         if (string.IsNullOrWhiteSpace(order.Number))
         {
@@ -105,17 +135,36 @@ public class OrdersController : ControllerBase
         else
         {
             order.Attribution = null;
-            if (quote.Code is not null)
+            if (!AppStore.IsTestEmail(order.Email) && quote.Code is not null)
             {
                 _store.ConsumeCode(quote.Code);
             }
         }
 
+        var cartToken = order.CartToken;
+        var visitorToken = order.VisitorToken;
+        var visitSession = order.VisitSession;
         var saved = _store.AddOrder(order);
+        var cart = _store.MarkCartOrdered(cartToken, saved);
+        await _visitors.Note(
+            VisitorStore.IsToken(visitorToken) ? visitorToken : cart?.VisitorToken,
+            visitSession,
+            "order",
+            $"{saved.Number} · {saved.Total:0.00} €",
+            saved.Email,
+            saved.CustomerName,
+            "ordered",
+            saved.Number,
+            create: VisitorStore.IsToken(visitorToken));
         if (!card)
         {
             await _shop.OrderPlaced(saved);
-            if (attribution?.MarketingConsent == true)
+            if (!saved.IsTest && string.Equals(saved.PaymentMethod, "cod", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = _screening.TryCheck(saved);
+            }
+
+            if (!saved.IsTest && attribution?.MarketingConsent == true)
             {
                 _ = _meta.SendPurchaseAsync(saved, attribution, ClientIp(), Request.Headers.UserAgent.ToString());
             }
@@ -201,6 +250,43 @@ public class OrdersController : ControllerBase
     }
 
     [Authorize(Roles = "Admin")]
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        var order = _store.Orders().FirstOrDefault(item => item.Id == id);
+        if (order is null)
+        {
+            return NotFound();
+        }
+
+        if (!order.IsTest)
+        {
+            return BadRequest(new { message = "Само тестова поръчка може да се изтрие." });
+        }
+
+        if (!string.IsNullOrWhiteSpace(order.TrackingCode))
+        {
+            try
+            {
+                if (string.Equals(order.Courier, "boxnow", StringComparison.OrdinalIgnoreCase))
+                {
+                    await _boxnowLabels.Cancel(_store.Courier(), order.TrackingCode);
+                }
+                else
+                {
+                    await _econt.DeleteLabel(_store.Courier(), order.TrackingCode);
+                }
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(exception, "Test order {Number} label was not cancelled", order.Number);
+            }
+        }
+
+        return _store.DeleteTestOrder(id) ? NoContent() : NotFound();
+    }
+
+    [Authorize(Roles = "Admin")]
     [HttpPatch("{id:int}/status")]
     public async Task<ActionResult<ShopOrder>> Status(int id, [FromBody] StatusRequest request)
     {
@@ -221,26 +307,103 @@ public class OrdersController : ControllerBase
             return NotFound();
         }
 
-        await _shop.OrderStatus(order, status);
+        await _notices.Announce(order, status);
+        return Ok(order);
+    }
 
-        if (status == "completed" && _mail.IsConfigured)
+    [Authorize(Roles = "Admin")]
+    [HttpPost("{id:int}/office-reminder")]
+    public async Task<ActionResult<ShopOrder>> OfficeReminder(int id)
+    {
+        var order = _store.Orders().FirstOrDefault(item => item.Id == id);
+        if (order is null)
         {
-            foreach (var invite in _store.UnsentReviewInvites(order.Id))
+            return NotFound();
+        }
+
+        if (string.IsNullOrWhiteSpace(order.Email) || !order.Email.Contains('@'))
+        {
+            return BadRequest(new { message = "Поръчката няма имейл." });
+        }
+
+        if (!_mail.IsConfigured)
+        {
+            return BadRequest(new { message = "Имейлът още не е свързан. Писмото не може да излезе." });
+        }
+
+        var email = _shop.OfficeReminder(order);
+        try
+        {
+            await _mail.SendAsync(order.Email, email.Subject, email.Html);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Office reminder was not sent for order {OrderId}", order.Id);
+            return BadRequest(new { message = exception.Message });
+        }
+
+        var noted = _store.AddOrderNote(id, "Изпратено напомняне: пратката е в офис на куриер.");
+        return Ok(noted ?? order);
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost("{id:int}/review-reminder")]
+    public async Task<ActionResult<ShopOrder>> ReviewReminder(int id)
+    {
+        var order = _store.Orders().FirstOrDefault(item => item.Id == id);
+        if (order is null)
+        {
+            return NotFound();
+        }
+
+        if (order.IsTest)
+        {
+            return BadRequest(new { message = "Тестова поръчка не събира отзиви." });
+        }
+
+        if (order.Status != "completed")
+        {
+            return BadRequest(new { message = "Напомняне за отзив се праща само за завършена поръчка." });
+        }
+
+        if (string.IsNullOrWhiteSpace(order.Email) || !order.Email.Contains('@'))
+        {
+            return BadRequest(new { message = "Поръчката няма имейл." });
+        }
+
+        if (!_mail.IsConfigured)
+        {
+            return BadRequest(new { message = "Имейлът още не е свързан. Писмото не може да излезе." });
+        }
+
+        var invites = _store.PendingReviewInvites(order.Id);
+        if (invites.Count == 0)
+        {
+            return BadRequest(new { message = "За тази поръчка вече има отзив." });
+        }
+
+        var sent = 0;
+        foreach (var invite in invites)
+        {
+            try
             {
-                try
+                var email = _templates.ReviewInvite(order, invite.ProductName, invite.Token, reminder: true);
+                await _mail.SendAsync(invite.Email, email.Subject, email.Html);
+                _store.MarkReviewInviteSent(invite.Id);
+                sent++;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(exception, "Review reminder was not sent for order {OrderId}", order.Id);
+                if (sent == 0)
                 {
-                    var email = _templates.ReviewInvite(order, invite.ProductName, invite.Token);
-                    await _mail.SendAsync(invite.Email, email.Subject, email.Html);
-                    _store.MarkReviewInviteSent(invite.Id);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Review invite was not sent for order {OrderId}", order.Id);
+                    return BadRequest(new { message = exception.Message });
                 }
             }
         }
 
-        return Ok(order);
+        var noted = _store.AddOrderNote(id, "Изпратено напомняне за отзив.");
+        return Ok(noted ?? order);
     }
 
     [Authorize(Roles = "Admin")]
@@ -293,10 +456,27 @@ public class OrdersController : ControllerBase
         Email = order.Email,
         City = order.City,
         Address = order.Address,
+        Courier = order.Courier,
         DeliveryType = order.DeliveryType,
         CreatedAt = order.CreatedAt,
+        EventId = order.Attribution?.EventId,
         Items = order.Items
     };
+
+    private void ApplyCatalogPrices(ShopOrder order)
+    {
+        var catalog = _store.Products(includeInactive: false);
+        foreach (var line in order.Items)
+        {
+            if (line.Quantity <= 0) continue;
+            var match = line.ProductId > 0
+                ? catalog.FirstOrDefault(item => item.Id == line.ProductId)
+                : catalog.FirstOrDefault();
+            if (match is null) continue;
+            line.Price = match.Price;
+            if (!string.IsNullOrWhiteSpace(match.Name)) line.Title = match.Name;
+        }
+    }
 
     private int? CurrentUserId()
     {
@@ -324,7 +504,9 @@ public class CheckoutReceipt
     public string Email { get; set; } = "";
     public string City { get; set; } = "";
     public string Address { get; set; } = "";
+    public string Courier { get; set; } = "econt";
     public string DeliveryType { get; set; } = "address";
     public DateTime CreatedAt { get; set; }
+    public string? EventId { get; set; }
     public List<OrderLine> Items { get; set; } = [];
 }

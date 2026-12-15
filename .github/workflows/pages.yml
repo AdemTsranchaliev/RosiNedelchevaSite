@@ -38,6 +38,8 @@ jobs:
         env:
           GITHUB_PAGES: "true"
           NEXT_PUBLIC_DEMO: "true"
+          NEXT_PUBLIC_GTM_ID: GTM-WZT3CPTV
+          NEXT_PUBLIC_TAGS_IN_GTM: "true"
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

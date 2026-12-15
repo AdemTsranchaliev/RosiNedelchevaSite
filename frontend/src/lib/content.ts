@@ -4,8 +4,6 @@ export const site = {
   name: "Росица Неделчева",
   brand: "RN",
   tagline: "Психолог и психотерапевт",
-  phone: "089 556 3333",
-  phoneHref: "tel:+359895563333",
   email: "rosiinedelcheva@gmail.com",
   emailHref: "mailto:rosiinedelcheva@gmail.com",
   existingSite: "https://ertherapybg.com/",
@@ -17,7 +15,7 @@ export const seller = {
   address: "гр. Пазарджик, ул. „Хаджи Поптилев“ № 1, ет. 5, ап. 10",
 };
 
-export const legalUpdated = "7 октомври 2026 г.";
+export const legalUpdated = "6 ноември 2026 г.";
 
 export const footerNav = [
   { href: "/", label: "Начало" },
@@ -45,6 +43,11 @@ export const socials = [
     label: "Facebook",
     href: "https://www.facebook.com/ertherapybg",
   },
+  {
+    id: "tiktok",
+    label: "TikTok",
+    href: "https://www.tiktok.com/@rositsa.nedelcheva",
+  },
 ];
 
 export const product = {
@@ -56,9 +59,8 @@ export const product = {
   price: 39.99,
   currency: "€",
   compareAtPrice: null as number | null,
-  priceNote: "Вкл. ДДС · Доставка в България",
-  shippingNote:
-    "Доставка 1–3 работни дни. При въпроси — обадете се или пишете през контактите.",
+  priceNote: "Безплатна доставка с BOX NOW",
+  shippingNote: "До автомат в България, 1–3 работни дни. Плаща се с карта.",
   highlights: [
     "100 карти",
     "6 раздела с въпроси, насоки и техники",

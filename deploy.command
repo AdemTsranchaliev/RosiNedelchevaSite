@@ -36,7 +36,9 @@ set +a
 : "${AZURE_USER:?Липсва AZURE_USER в .deploy/azure.env}"
 : "${AZURE_PASSWORD:?Липсва AZURE_PASSWORD в .deploy/azure.env}"
 : "${AZURE_SCM:?Липсва AZURE_SCM в .deploy/azure.env}"
-: "${AZURE_SITE:?Липсва AZURE_SITE в .deploy/azure.env}"
+
+# Публичният адрес е винаги домейнът, никога azurewebsites.net.
+SITE_URL="https://rosinedelcheva.com"
 
 save_password() {
   python3 - "$CREDS" "$1" <<'PY'
@@ -82,7 +84,7 @@ echo "Строя интерфейса..."
   if [[ ! -d node_modules || package-lock.json -nt node_modules ]]; then
     npm ci
   fi
-  STATIC_EXPORT=true NEXT_PUBLIC_API_URL= NEXT_PUBLIC_DEMO= NEXT_PUBLIC_GTM_ID=GTM-WZT3CPTV NEXT_PUBLIC_TAGS_IN_GTM=true npx next build --webpack
+  STATIC_EXPORT=true NEXT_PUBLIC_API_URL= NEXT_PUBLIC_SITE_URL="$SITE_URL" NEXT_PUBLIC_DEMO= NEXT_PUBLIC_GTM_ID=GTM-WZT3CPTV NEXT_PUBLIC_TAGS_IN_GTM=true npx next build --webpack
 )
 
 echo "Строя API-то..."
@@ -90,7 +92,7 @@ rm -rf "$PUBLISH"
 dotnet publish "$ROOT/backend/RosiNedelcheva.Api.csproj" -c Release -o "$PUBLISH" --nologo
 rm -f "$PUBLISH/appsettings.Development.json"
 echo "Слагам конфигурацията..."
-python3 - "$PUBLISH/appsettings.Production.json" "$HOME/.microsoft/usersecrets/rosi-nedelcheva-api/secrets.json" "$ROOT/backend/appsettings.Development.json" "$AZURE_SITE" <<'PY'
+python3 - "$PUBLISH/appsettings.Production.json" "$HOME/.microsoft/usersecrets/rosi-nedelcheva-api/secrets.json" "$ROOT/backend/appsettings.Development.json" "$SITE_URL" <<'PY'
 import json
 import sys
 
@@ -134,9 +136,10 @@ production = {
         "Port": dev.get("Mail", {}).get("Port", 587),
         "User": pick("Mail", "User", ""),
         "Password": pick("Mail", "Password", ""),
-        "From": pick("Mail", "From", "DoNotReply@rosinedelcheva.com"),
+        "From": pick("Mail", "From", "rosi@rosinedelcheva.com"),
         "FromName": pick("Mail", "FromName", "Росица Неделчева"),
         "ReplyTo": pick("Mail", "ReplyTo", "rosiinedelcheva@gmail.com"),
+        "OrderNotify": pick("Mail", "OrderNotify", "ademcran4aliew@gmail.com"),
         "SiteUrl": site,
     },
     "Meta": {
@@ -148,6 +151,13 @@ production = {
         "SecretKey": pick("Stripe", "SecretKey", ""),
         "WebhookSecret": pick("Stripe", "WebhookSecret", ""),
         "SiteUrl": site,
+    },
+    "BoxNow": {
+        "ClientId": pick("BoxNow", "ClientId", ""),
+        "ClientSecret": pick("BoxNow", "ClientSecret", ""),
+        "ApiUrl": pick("BoxNow", "ApiUrl", "https://api-production.boxnow.bg"),
+        "PartnerId": pick("BoxNow", "PartnerId", ""),
+        "WarehouseId": pick("BoxNow", "WarehouseId", ""),
     },
 }
 
@@ -192,4 +202,4 @@ if [[ "$code" != "200" && "$code" != "202" ]]; then
 fi
 
 rm -f "$ROOT/.deploy/zipdeploy-response.txt"
-echo "Готово. Сайтът е на ${AZURE_SITE}"
+echo "Готово. Сайтът е на ${SITE_URL}"

@@ -50,6 +50,7 @@ declare global {
     gtag?: Gtag;
     fbq?: (...args: unknown[]) => void;
     __rnPixel?: unknown[][];
+    __rnPixelFlush?: number;
   }
 }
 
@@ -109,11 +110,12 @@ function pushEcommerce(
     ...(extra?.shipping !== undefined ? { shipping: extra.shipping } : {}),
   };
   window.dataLayer = window.dataLayer || [];
-  window.dataLayer.push({ ecommerce: null });
+  window.dataLayer.push({ ecommerce: null, eventModel: null });
   window.dataLayer.push({
     event,
     ...(extra?.eventId ? { event_id: extra.eventId } : {}),
     ecommerce,
+    eventModel: ecommerce,
   });
   if (consent.analytics && !trackingConfig.tagsInGtm && trackingConfig.gaId) {
     window.gtag?.("event", event, ecommerce);
@@ -139,9 +141,9 @@ export function trackPageView() {
   }
 }
 
-export function trackViewItem(item: TrackedItem) {
-  const consent = pushEcommerce("view_item", [item], item.price);
-  if (!consent?.marketing) return;
+export function trackViewItem(item: TrackedItem, options?: { pixelOnly?: boolean }) {
+  const consent = options?.pixelOnly ? allowedConsent() : pushEcommerce("view_item", [item], item.price);
+  if (!consent?.marketing) return false;
   trackPixel("ViewContent", {
     content_ids: [item.id],
     content_name: item.name,
@@ -149,25 +151,29 @@ export function trackViewItem(item: TrackedItem) {
     value: item.price,
     currency: "EUR",
   });
+  return true;
 }
 
 export function trackAddToCart(item: TrackedItem) {
-  const value = item.price * item.quantity;
-  const consent = pushEcommerce("add_to_cart", [item], value);
-  if (!consent?.marketing) return;
-  trackPixel("AddToCart", {
-    content_ids: [item.id],
-    content_name: item.name,
-    content_type: "product",
-    contents: [{ id: item.id, quantity: item.quantity }],
-    value,
-    currency: "EUR",
-  });
+  deliverAddToCart(item, false);
+}
+
+export function flushPendingAddToCart() {
+  if (!readTrackingConsent()?.marketing) return;
+  const pending = readPendingAdds();
+  if (pending.length === 0) return;
+  clearPendingAdds();
+  for (const entry of pending) deliverAddToCart(entry.item, entry.gaSent);
 }
 
 export function trackBeginCheckout(items: TrackedItem[], value: number) {
-  const consent = pushEcommerce("begin_checkout", items, value);
-  if (!consent?.marketing) return;
+  const state = readFlag(sessionStorage, CHECKOUT_KEY);
+  if (state === "done") return;
+  const pixelOnly = state === "ga";
+  const consent = pixelOnly ? allowedConsent() : pushEcommerce("begin_checkout", items, value);
+  if (!consent || (pixelOnly && !consent.marketing)) return;
+  writeFlag(sessionStorage, CHECKOUT_KEY, consent.marketing ? "done" : "ga");
+  if (!consent.marketing) return;
   trackPixel("InitiateCheckout", {
     content_ids: items.map((item) => item.id),
     content_type: "product",
@@ -185,22 +191,22 @@ export function trackPurchase(order: {
   shipping?: number;
 }) {
   const key = `rn-purchase-${order.number}`;
-  try {
-    if (sessionStorage.getItem(key)) return;
-  } catch {
-    // Keep going; the in-memory page still sends once.
+  if (readFlag(sessionStorage, key) === "1") {
+    writeFlag(localStorage, key, "done");
+    return;
   }
-  const consent = pushEcommerce("purchase", order.items, order.total, {
-    transactionId: order.number,
-    eventId: order.eventId,
-    shipping: order.shipping,
-  });
-  if (!consent) return;
-  try {
-    sessionStorage.setItem(key, "1");
-  } catch {
-    // The event was sent; a refresh may send it again.
-  }
+  const state = readFlag(localStorage, key);
+  if (state === "done") return;
+  const pixelOnly = state === "ga";
+  const consent = pixelOnly
+    ? allowedConsent()
+    : pushEcommerce("purchase", order.items, order.total, {
+        transactionId: order.number,
+        eventId: order.eventId,
+        shipping: order.shipping,
+      });
+  if (!consent || (pixelOnly && !consent.marketing)) return;
+  writeFlag(localStorage, key, consent.marketing ? "done" : "ga");
   if (!consent.marketing) return;
   trackPixel(
     "Purchase",
@@ -215,8 +221,83 @@ export function trackPurchase(order: {
   );
 }
 
+const CHECKOUT_KEY = "rn-ic";
+const PENDING_ATC_KEY = "rn-pending-atc";
+
+type PendingAdd = { item: TrackedItem; gaSent: boolean };
+
+function deliverAddToCart(item: TrackedItem, gaSent: boolean) {
+  const value = item.price * item.quantity;
+  const consent = gaSent ? allowedConsent() : pushEcommerce("add_to_cart", [item], value);
+  if (!consent?.marketing) {
+    enqueueAddToCart(item, gaSent || Boolean(consent));
+    return;
+  }
+  trackPixel("AddToCart", {
+    content_ids: [item.id],
+    content_name: item.name,
+    content_type: "product",
+    contents: [{ id: item.id, quantity: item.quantity }],
+    value,
+    currency: "EUR",
+  });
+}
+
+function readPendingAdds() {
+  return readJson<PendingAdd[]>(sessionStorage, PENDING_ATC_KEY) ?? [];
+}
+
+function enqueueAddToCart(item: TrackedItem, gaSent: boolean) {
+  const pending = readPendingAdds();
+  pending.push({ item, gaSent });
+  writeJson(sessionStorage, PENDING_ATC_KEY, pending.slice(-8));
+}
+
+function clearPendingAdds() {
+  try {
+    sessionStorage.removeItem(PENDING_ATC_KEY);
+  } catch {
+    // The next consent check will try again.
+  }
+}
+
+function readJson<T>(storage: Storage, key: string): T | null {
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function writeJson(storage: Storage, key: string, value: unknown) {
+  try {
+    storage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage can be blocked. The event stays unsent until a later attempt.
+  }
+}
+
+function readFlag(storage: Storage, key: string) {
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeFlag(storage: Storage, key: string, value: string) {
+  try {
+    storage.setItem(key, value);
+  } catch {
+    // A blocked store can repeat the event on the next load.
+  }
+}
+
 function trackPixel(event: string, params?: Record<string, unknown>, options?: { eventID: string }) {
-  if (trackingConfig.tagsInGtm || !trackingConfig.pixelId || !readTrackingConsent()?.marketing) return;
+  if (!readTrackingConsent()?.marketing) return;
+  if (!trackingConfig.tagsInGtm && !trackingConfig.pixelId) return;
   const args: unknown[] = params ? ["track", event, params] : ["track", event];
   if (options) args.push(options);
   if (window.fbq) {
@@ -225,6 +306,20 @@ function trackPixel(event: string, params?: Record<string, unknown>, options?: {
   }
   window.__rnPixel = window.__rnPixel ?? [];
   window.__rnPixel.push(args);
+  if (!trackingConfig.tagsInGtm || window.__rnPixelFlush) return;
+  window.__rnPixelFlush = window.setInterval(() => {
+    if (!window.fbq) return;
+    const queued = window.__rnPixel ?? [];
+    window.__rnPixel = [];
+    for (const queuedArgs of queued) window.fbq(...queuedArgs);
+    if (window.__rnPixelFlush) window.clearInterval(window.__rnPixelFlush);
+    window.__rnPixelFlush = undefined;
+  }, 200);
+  window.setTimeout(() => {
+    if (!window.__rnPixelFlush) return;
+    window.clearInterval(window.__rnPixelFlush);
+    window.__rnPixelFlush = undefined;
+  }, 8000);
 }
 
 export function newEventId() {

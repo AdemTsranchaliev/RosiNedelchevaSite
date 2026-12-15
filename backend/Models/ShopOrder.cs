@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json.Serialization;
 
 namespace RosiNedelcheva.Api.Models;
@@ -10,6 +11,7 @@ public class ShopOrder
     public string CustomerName { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
+    public bool IsTest { get; set; }
     public string City { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
     public string Note { get; set; } = string.Empty;
@@ -17,16 +19,23 @@ public class ShopOrder
     public string PaymentMethod { get; set; } = "card";
     public string? PaymentStatus { get; set; }
     public string? StripeSessionId { get; set; }
+    public string? StripePaymentId { get; set; }
     public DateTime? PaidAt { get; set; }
+    public string Courier { get; set; } = "econt";
     public string DeliveryType { get; set; } = "address";
     public string? OfficeCode { get; set; }
     public string? OfficeName { get; set; }
     public decimal Total { get; set; }
     public decimal Shipping { get; set; }
+    public decimal CodFee { get; set; }
     public string? PromoCode { get; set; }
     public int DiscountPercent { get; set; }
     public string Status { get; set; } = "new";
     public string? TrackingCode { get; set; }
+    public string? CourierStatus { get; set; }
+    public DateTime? CourierCheckedAt { get; set; }
+    public DateTime? CourierStaySince { get; set; }
+    public DateTime? CourierStayUntil { get; set; }
     public string? LabelUrl { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public List<OrderLine> Items { get; set; } = [];
@@ -34,6 +43,18 @@ public class ShopOrder
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public OrderAttribution? Attribution { get; set; }
+
+    [NotMapped]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CartToken { get; set; }
+
+    [NotMapped]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? VisitorToken { get; set; }
+
+    [NotMapped]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? VisitSession { get; set; }
 }
 
 public class OrderAttribution

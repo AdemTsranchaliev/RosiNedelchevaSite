@@ -115,14 +115,6 @@ export function SellerFacts() {
         </a>
       ),
     },
-    {
-      term: "Телефон",
-      value: (
-        <a href={site.phoneHref} className={textLink}>
-          {site.phone}
-        </a>
-      ),
-    },
   ];
 
   return (

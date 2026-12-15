@@ -4,7 +4,8 @@ import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useConsentState } from "@/lib/use-consent";
-import { trackingConfig, trackPageView, updateConsentMode } from "@/lib/tracking";
+import { flushPendingAddToCart, trackingConfig, trackPageView, updateConsentMode } from "@/lib/tracking";
+import { forgetVisitor, trackVisit } from "@/lib/visitor-tracking";
 
 export function Analytics() {
   const pathname = usePathname();
@@ -16,7 +17,20 @@ export function Analytics() {
   useEffect(() => {
     if (!consent) return;
     updateConsentMode(consent);
+    if (consent.marketing) flushPendingAddToCart();
   }, [consent]);
+
+  const analyticsAllowed = consent ? consent.analytics : null;
+  useEffect(() => {
+    if (analyticsAllowed === false) forgetVisitor();
+  }, [analyticsAllowed]);
+
+  useEffect(() => {
+    if (!analyticsAllowed) return;
+    // Next sets the new title just after navigation.
+    const timer = window.setTimeout(trackVisit, 400);
+    return () => window.clearTimeout(timer);
+  }, [pathname, analyticsAllowed]);
 
   useEffect(() => {
     if (!consent?.analytics && !consent?.marketing) return;

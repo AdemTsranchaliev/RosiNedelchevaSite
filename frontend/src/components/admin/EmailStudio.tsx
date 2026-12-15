@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Loader, Spinner } from "@/components/Loader";
 import { api } from "@/lib/session";
 
 type TemplateInfo = { id: string; group: string; name: string; description: string };
@@ -15,18 +16,43 @@ export function EmailStudio({ defaultTo }: { defaultTo: string }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [previewLoading, setPreviewLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     api<Catalog>("/api/emails")
-      .then(setCatalog)
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Темплейтите не се заредиха."));
+      .then((next) => {
+        if (active) setCatalog(next);
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : "Темплейтите не се заредиха.");
+      })
+      .finally(() => {
+        if (active) setCatalogLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
+    let active = true;
     setPreview(null);
+    setPreviewLoading(true);
     api<Preview>(`/api/emails/${selected}`)
-      .then(setPreview)
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Прегледът не се зареди."));
+      .then((next) => {
+        if (active) setPreview(next);
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : "Прегледът не се зареди.");
+      })
+      .finally(() => {
+        if (active) setPreviewLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [selected]);
 
   async function sendTest(event: React.FormEvent) {
@@ -66,6 +92,7 @@ export function EmailStudio({ defaultTo }: { defaultTo: string }) {
       {error ? <p className="mt-3 text-sm text-rose-700">{error}</p> : null}
       {note ? <p className="mt-3 text-sm text-teal-800">{note}</p> : null}
 
+      {catalogLoading ? <Loader label="Зареждаме писмата…" className="py-10" /> : (
       <div className="mt-6 grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
         <nav className="space-y-4">
           {groups.map((group) => (
@@ -115,17 +142,19 @@ export function EmailStudio({ defaultTo }: { defaultTo: string }) {
                 <button
                   type="submit"
                   disabled={busy || !catalog?.configured}
-                  className="h-10 rounded-lg bg-slate-900 px-4 text-sm text-white disabled:opacity-50"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm text-white disabled:opacity-50"
                 >
-                  Изпрати тест
+                  {busy ? <Spinner /> : null}
+                  {busy ? "Изпраща се…" : "Изпрати тест"}
                 </button>
               </form>
             </>
-          ) : (
-            <p className="text-sm text-slate-500">Зарежда се прегледът…</p>
-          )}
+          ) : previewLoading ? (
+            <Loader label="Зарежда се прегледът…" className="justify-start py-6" />
+          ) : null}
         </div>
       </div>
+      )}
     </div>
   );
 }

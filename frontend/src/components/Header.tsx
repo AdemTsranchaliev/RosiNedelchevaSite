@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { isAdmin } from "@/lib/session";
+import { accountPath, isAdmin, readRole, readToken } from "@/lib/session";
 import { useAuth } from "./AuthProvider";
 import { BrandMark } from "./BrandMark";
 import { useCart } from "./CartProvider";
@@ -17,8 +17,10 @@ const links = [
 ];
 
 function isActive(pathname: string, href: string) {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
+  const current = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
+  const target = href.length > 1 ? href.replace(/\/$/, "") : href;
+  if (target === "/") return current === "/";
+  return current === target || current.startsWith(`${target}/`);
 }
 
 function NavLink({
@@ -57,8 +59,8 @@ export function Header() {
   const [open, setOpen] = useState(false);
   const { count, openCart } = useCart();
   const { user, ready } = useAuth();
-  const accountHref = isAdmin(user) ? "/admin" : "/profil";
-  const accountLabel = isAdmin(user) ? "Админ" : "Профил";
+  const accountHref = user ? accountPath(user.role) : "/vhod";
+  const accountLabel = isAdmin(user) ? "Админ" : user ? "Профил" : "Логин";
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -108,8 +110,13 @@ export function Header() {
         <div className="ml-auto flex items-center lg:ml-4 lg:border-l lg:border-line lg:pl-2">
           <Link
             href={ready && user ? accountHref : "/vhod"}
-            aria-label={ready && user ? accountLabel : "Логин"}
+            aria-label={accountLabel}
             aria-current={isActive(pathname, ready && user ? accountHref : "/vhod") ? "page" : undefined}
+            onClick={(event) => {
+              if (user || !readToken()) return;
+              event.preventDefault();
+              window.location.assign(accountPath(readRole()));
+            }}
             className={`grid h-11 w-11 place-items-center transition hover:text-accent ${
               isActive(pathname, ready && user ? accountHref : "/vhod") ? "text-accent" : "text-ink"
             }`}

@@ -189,11 +189,23 @@ public class StripeService
             amount = amountElement.GetInt64();
         }
 
+        string? paymentId = null;
+        if (session.TryGetProperty("payment_intent", out var intent))
+        {
+            paymentId = intent.ValueKind switch
+            {
+                JsonValueKind.String => intent.GetString(),
+                JsonValueKind.Object when intent.TryGetProperty("id", out var intentId) => intentId.GetString(),
+                _ => null
+            };
+        }
+
         return new StripeSession(
             session.GetProperty("id").GetString() ?? "",
             session.TryGetProperty("payment_status", out var status) ? status.GetString() : null,
             amount,
-            orderId);
+            orderId,
+            paymentId);
     }
 
     private static string? StripeMessage(JsonDocument doc)
@@ -245,5 +257,5 @@ public static class StripeSignature
 }
 
 public sealed record StripeCheckout(string SessionId, string Url);
-public sealed record StripeSession(string Id, string? PaymentStatus, long? AmountTotal, int? OrderId);
+public sealed record StripeSession(string Id, string? PaymentStatus, long? AmountTotal, int? OrderId, string? PaymentId = null);
 public sealed record StripeEvent(string Type, StripeSession? Session);

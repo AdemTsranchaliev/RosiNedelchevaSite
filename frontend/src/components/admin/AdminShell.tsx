@@ -2,23 +2,35 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { Monogram } from "@/components/BrandMark";
+import { Loader, PageLoader, Spinner } from "@/components/Loader";
+import { CartsPanel } from "@/components/admin/CartsPanel";
+import { VisitorsPanel } from "@/components/admin/VisitorsPanel";
 import { EmailStudio } from "@/components/admin/EmailStudio";
+import { NapAuditPanel } from "@/components/admin/NapAuditPanel";
 import { BannerForm, Codes, Newsletter, Promotions, Reports, type EmailCampaign, type PromoCode, type Promotion, type SiteBanner, type Subscriber } from "@/components/admin/MarketingPanels";
+import { BlogComposer } from "@/components/admin/BlogComposer";
+import { formatBlogDate } from "@/components/BlogCard";
 import { emptyProduct, mediaSrc, normalizeProduct, ProductEditor, uploadMedia, type ShopProduct } from "@/components/admin/ProductEditor";
 import { ReviewsPanel, type ProductReview } from "@/components/admin/ReviewsPanel";
+import { FilterSelect, matches, Pager, SearchBox, usePaged } from "@/components/admin/ListControls";
+import { blogBodyHasContent } from "@/lib/blog-body";
 import { publicPath } from "@/lib/public-path";
-import { api } from "@/lib/session";
+import { API_URL } from "@/lib/api";
+import { api, readToken } from "@/lib/session";
 
 type Section =
   | "overview"
   | "orders"
+  | "carts"
+  | "visitors"
   | "courier"
   | "products"
   | "reviews"
   | "reports"
+  | "audit"
   | "promotions"
   | "codes"
   | "newsletter"
@@ -35,12 +47,14 @@ type ShopOrder = {
   customerName: string;
   phone: string;
   email: string;
+  isTest?: boolean;
   city: string;
   address: string;
   note: string;
   paymentMethod?: string;
   paymentStatus?: string | null;
   paidAt?: string | null;
+  courier?: string;
   deliveryType?: string;
   officeCode?: string | null;
   officeName?: string | null;
@@ -49,6 +63,10 @@ type ShopOrder = {
   discountPercent?: number;
   status: string;
   trackingCode?: string | null;
+  courierStatus?: string | null;
+  courierCheckedAt?: string | null;
+  courierStaySince?: string | null;
+  courierStayUntil?: string | null;
   labelUrl?: string | null;
   createdAt: string;
   items: OrderLine[];
@@ -69,6 +87,16 @@ type BlogEntry = {
 };
 type UserRow = { id: number; name: string; email: string; role: string; createdAt: string };
 
+const testOrderEmail = "admin@rosinedelcheva.com";
+
+function isTestOrder(order: { isTest?: boolean; email?: string }) {
+  return order.isTest === true || order.email?.trim().toLowerCase() === testOrderEmail;
+}
+
+function TestBadge() {
+  return <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">Тест</span>;
+}
+
 type ReputationCheck = {
   id: number;
   orderId?: number | null;
@@ -83,10 +111,13 @@ type ReputationCheck = {
 const sectionPath: Record<Section, string> = {
   overview: "/admin",
   orders: "/admin/porachki",
+  carts: "/admin/kolichki",
+  visitors: "/admin/posetiteli",
   courier: "/admin/kurieri",
   products: "/admin/produkti",
   reviews: "/admin/revyuta",
   reports: "/admin/otcheti",
+  audit: "/admin/nap",
   promotions: "/admin/promocii",
   codes: "/admin/promokodove",
   newsletter: "/admin/byuletin",
@@ -102,10 +133,13 @@ const groups: { title: string; items: { id: Section; label: string }[] }[] = [
     items: [
       { id: "overview", label: "Табло" },
       { id: "orders", label: "Поръчки" },
+      { id: "carts", label: "Колички" },
+      { id: "visitors", label: "Посетители" },
       { id: "courier", label: "Куриери" },
       { id: "products", label: "Продукти" },
       { id: "reviews", label: "Ревюта" },
       { id: "reports", label: "Отчети" },
+      { id: "audit", label: "НАП файл" },
     ],
   },
   {
@@ -136,10 +170,13 @@ function sectionFromPath(pathname: string): Section | null {
 const navIcon: Record<Section, string> = {
   overview: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   orders: "M6 7h12l-1 12H7L6 7zM9 7V5a3 3 0 016 0v2",
+  carts: "M3 4h2l2.4 11h10.2L20 8H6.2M9 20a1 1 0 100-2 1 1 0 000 2zM17 20a1 1 0 100-2 1 1 0 000 2z",
+  visitors: "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z",
   courier: "M3 15h11V8H3zM14 11h4l3 4v3h-7zM7 18a2 2 0 100-4 2 2 0 000 4zM18 18a2 2 0 100-4 2 2 0 000 4z",
   products: "M4 8l8-4 8 4-8 4-8-4zM4 8v8l8 4 8-4V8",
   reviews: "M12 3l2.2 4.6L19 8.2l-3.5 3.4.8 4.9L12 14.2 7.7 16.5l.8-4.9L5 8.2l4.8-.6z",
   reports: "M5 19V9M12 19V5M19 19v-7",
+  audit: "M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7M9 8h3",
   promotions: "M4 12l8-8h6v6l-8 8-6-6zM16 8h.01",
   codes: "M7 7h.01M17 17h.01M7 17L17 7",
   newsletter: "M4 7h16v10H4zM4 7l8 6 8-6",
@@ -185,6 +222,8 @@ type ShipmentView = {
   collectedAt?: string | null;
   paidAmount?: number;
   paidAt?: string | null;
+  staySince?: string | null;
+  stayUntil?: string | null;
 };
 
 type NekorektenView = {
@@ -213,6 +252,56 @@ function paymentLabel(order: ShopOrder) {
   if (order.paymentStatus === "paid") return "С карта · платено";
   if (order.paymentStatus === "unpaid") return "С карта · чака";
   return "С карта";
+}
+
+function stayDays(since?: string | null, until?: string | null) {
+  if (!since) return null;
+  const start = new Date(since).getTime();
+  if (Number.isNaN(start)) return null;
+  const end = until ? new Date(until).getTime() : Date.now();
+  if (Number.isNaN(end)) return null;
+  return Math.max(0, Math.floor((end - start) / 86_400_000));
+}
+
+function stayText(days: number) {
+  if (days === 0) return "днес";
+  if (days === 1) return "1 ден престой";
+  return `${days} дни престой`;
+}
+
+function econtTone(status: string, days: number | null) {
+  const text = status.toLowerCase();
+  if (text.includes("върн") || text.includes("анули") || text.includes("унищож")) return { background: "#9f1239", color: "#fff" };
+  if (text.includes("достав") || text.includes("взета") || (text.includes("взет") && !text.includes("куриер"))) return { background: "#0f766e", color: "#fff" };
+  if (text.includes("офис")) return { background: (days ?? 0) >= 5 ? "#dc2626" : "#b45309", color: "#fff" };
+  if (text.includes("куриер") || text.includes("движен") || text.includes("път")) return { background: "#1d4ed8", color: "#fff" };
+  return { background: "#475569", color: "#fff" };
+}
+
+function EcontBadge({ status, since, until }: { status?: string | null; since?: string | null; until?: string | null }) {
+  if (!status) return <span className="text-sm text-slate-400">Още не е проверен</span>;
+  const days = stayDays(since, until);
+  const tone = econtTone(status, days);
+  const late = (days ?? 0) >= 5;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <span className="rounded-md px-2 py-0.5 text-[11px] font-medium" style={tone}>
+        {status}
+      </span>
+      {days !== null ? <span className={`text-[11px] font-medium ${late ? "text-rose-700" : "text-slate-500"}`}>{stayText(days)}</span> : null}
+    </span>
+  );
+}
+
+function EcontStatusView({ order, shipment }: { order: ShopOrder; shipment: ShipmentView | null }) {
+  if (!order.trackingCode) return <span className="text-sm text-slate-400">Няма товарителница</span>;
+  return (
+    <EcontBadge
+      status={shipment?.status || order.courierStatus}
+      since={shipment?.staySince || order.courierStaySince}
+      until={shipment?.stayUntil || order.courierStayUntil}
+    />
+  );
 }
 
 function paymentInfo(order: ShopOrder, shipment: ShipmentView | null) {
@@ -276,6 +365,7 @@ export function AdminShell() {
   const [campaigns, setCampaigns] = useState<EmailCampaign[]>([]);
   const [banner, setBanner] = useState<SiteBanner>({ text: "", href: "/karti", isActive: false });
   const [reviews, setReviews] = useState<ProductReview[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const orderId = Number(searchParams.get("order"));
@@ -323,25 +413,35 @@ export function AdminShell() {
     if (!ready) return;
     if (!testOpen) {
       if (!user) {
-        router.replace("/vhod");
+        window.location.replace(publicPath("/vhod/"));
         return;
       }
       if (user.role !== "Admin") {
-        router.replace("/profil");
+        window.location.replace(publicPath("/profil/"));
         return;
       }
     }
-    load().catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Данните не се заредиха."));
-  }, [ready, user, router, load, testOpen]);
+    let active = true;
+    load()
+      .catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : "Данните не се заредиха.");
+      })
+      .finally(() => {
+        if (active) setLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [ready, user, load, testOpen]);
 
   useEffect(() => {
     if (!ready || section) return;
     if (!testOpen && (!user || user.role !== "Admin")) return;
-    router.replace("/admin");
-  }, [ready, user, section, router, testOpen]);
+    window.location.replace(publicPath("/admin/"));
+  }, [ready, user, section, testOpen]);
 
-  if (!ready || !section || (!testOpen && (!user || user.role !== "Admin"))) {
-    return <div className="rn-admin min-h-screen" />;
+  if (!ready || !loaded || !section || (!testOpen && (!user || user.role !== "Admin"))) {
+    return <PageLoader admin label="Зареждаме данните…" />;
   }
 
   const pendingReviews = reviews.filter((item) => item.status === "pending").length;
@@ -430,6 +530,8 @@ export function AdminShell() {
           />
         )}
         {section === "orders" && <Orders orders={orders} checks={checks} reviews={reviews} onChange={load} focusId={focusId} />}
+        {section === "carts" && <CartsPanel />}
+        {section === "visitors" && <VisitorsPanel />}
         {section === "courier" && <Couriers orders={orders} onChange={load} />}
         {section === "products" && <Products products={products} onChange={load} />}
         {section === "reviews" && (
@@ -441,6 +543,7 @@ export function AdminShell() {
           />
         )}
         {section === "reports" && <Reports orders={orders} />}
+        {section === "audit" && <NapAuditPanel />}
         {section === "promotions" && (
           <Promotions
             items={promotions}
@@ -496,16 +599,17 @@ function Overview({
   promotion: Promotion | null;
   onOpen: (section: Section) => void;
 }) {
-  const paid = orders.filter((order) => order.status !== "cancelled" && order.paymentStatus !== "unpaid");
+  const real = orders.filter((order) => !isTestOrder(order));
+  const paid = real.filter((order) => order.status !== "cancelled" && order.paymentStatus !== "unpaid");
   const revenue = paid.reduce((sum, order) => sum + order.total, 0);
-  const week = revenueBetween(orders, 7, 0);
-  const previousWeek = revenueBetween(orders, 14, 7);
+  const week = revenueBetween(real, 7, 0);
+  const previousWeek = revenueBetween(real, 14, 7);
   const delta = previousWeek === 0 ? null : Math.round(((week - previousWeek) / previousWeek) * 100);
   const units = paid.reduce((sum, order) => sum + order.items.reduce((count, item) => count + item.quantity, 0), 0);
   const average = paid.length ? revenue / paid.length : 0;
   const withCode = paid.filter((order) => order.promoCode).length;
-  const openOrders = orders.filter((item) => (item.status === "new" || item.status === "confirmed") && item.paymentStatus !== "unpaid");
-  const latest = [...orders].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 6);
+  const openOrders = real.filter((item) => (item.status === "new" || item.status === "confirmed") && item.paymentStatus !== "unpaid");
+  const latest = [...real].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 6);
   const cities = [...paid.reduce((map, order) => map.set(order.city, (map.get(order.city) ?? 0) + order.total), new Map<string, number>())]
     .sort((a, b) => b[1] - a[1]);
   const cityMax = cities[0]?.[1] ?? 1;
@@ -515,7 +619,7 @@ function Overview({
     { label: "Оборот", value: money(revenue), hint: delta === null ? "без отказани" : `${delta > 0 ? "+" : ""}${delta}% спрямо миналата седмица`, section: "reports" },
     { label: "Тази седмица", value: money(week), hint: `предишна ${money(previousWeek)}`, section: "reports" },
     { label: "Средна поръчка", value: money(average), hint: `${units} комплекта`, section: "orders" },
-    { label: "Отворени", value: String(openOrders.length), hint: `${orders.length} поръчки · ${customers} клиента`, section: "orders" },
+    { label: "Отворени", value: String(openOrders.length), hint: `${real.length} поръчки · ${customers} клиента`, section: "orders" },
     { label: "Бюлетин", value: String(subscribers.length), hint: `${campaigns.length} изпратени писма`, section: "newsletter" },
   ];
 
@@ -560,11 +664,11 @@ function Overview({
             <h2 className="text-sm font-medium text-slate-950">Оборот по дни</h2>
             <p className="text-[11px] text-slate-500">30 дни · без отказани</p>
           </div>
-          <RevenueChart orders={orders} />
+          <RevenueChart orders={real} />
         </article>
         <article className="rounded-xl bg-white p-4 ring-1 ring-slate-200">
           <h2 className="text-sm font-medium text-slate-950">Статуси</h2>
-          <StatusChart orders={orders} />
+          <StatusChart orders={real} />
         </article>
       </div>
 
@@ -834,8 +938,87 @@ function statusMoves(status: string) {
   return { primary: null, more: [] as { status: string; label: string }[] };
 }
 
+function isBoxNow(order: { courier?: string | null }) {
+  return order.courier === "boxnow";
+}
+
 function econtTrack(code: string) {
   return `https://www.econt.com/services/track-shipment/${encodeURIComponent(code)}`;
+}
+
+function shipmentTrack(order: { courier?: string | null; trackingCode?: string | null }) {
+  const code = order.trackingCode?.trim();
+  if (!code) return undefined;
+  return isBoxNow(order) ? `https://boxnow.bg/en/track?id=${encodeURIComponent(code)}` : econtTrack(code);
+}
+
+async function openBoxNowLabel(id: number) {
+  const token = readToken();
+  const response = await fetch(`${API_URL}/api/courier/orders/${id}/label/file`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    let message = "Стикерът от BOX NOW не се отвори.";
+    try {
+      const body = (await response.json()) as { message?: string };
+      if (body.message) message = body.message;
+    } catch {
+      /* The response is not JSON. */
+    }
+    throw new Error(message);
+  }
+  const url = URL.createObjectURL(await response.blob());
+  window.open(url, "_blank", "noopener");
+}
+
+function officeReminded(order: ShopOrder) {
+  return order.history?.some((event) => event.note.includes("в офис на куриер")) ?? false;
+}
+
+function reviewReminded(order: ShopOrder) {
+  return order.history?.some((event) => event.note.includes("напомняне за отзив")) ?? false;
+}
+
+function waybillLocked(order: ShopOrder) {
+  return order.status === "shipped" || order.status === "completed" || order.status === "unclaimed" || order.status === "returned";
+}
+
+function orderHasReview(reviews: ProductReview[], orderId: number) {
+  return reviews.some((item) => item.orderId === orderId);
+}
+
+function ReminderDialog({
+  title,
+  body,
+  busy,
+  error,
+  onCancel,
+  onConfirm,
+}: {
+  title: string;
+  body: string;
+  busy: boolean;
+  error: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4">
+      <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+        <p className="text-sm font-medium">{title}</p>
+        <p className="mt-2 text-sm text-slate-600">{body}</p>
+        {error ? <p className="mt-2 text-sm text-rose-700">{error}</p> : null}
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" onClick={onCancel} className="h-9 rounded-lg px-3 text-sm text-slate-600">
+            Назад
+          </button>
+          <button type="button" disabled={busy} onClick={onConfirm} className="h-9 rounded-lg bg-slate-900 px-3 text-sm text-white disabled:opacity-60">
+            {busy ? "Изпраща се…" : "Изпрати"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function orderTimeline(order: ShopOrder): OrderEvent[] {
@@ -892,7 +1075,7 @@ function DeliveryField({
   marked,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   href?: string;
   wide?: boolean;
   marked?: boolean;
@@ -914,12 +1097,37 @@ function DeliveryField({
   );
 }
 
-function OrderReview({ review }: { review: ProductReview | null }) {
+function OrderReview({
+  review,
+  canAsk,
+  reminded,
+  busy,
+  onAsk,
+}: {
+  review: ProductReview | null;
+  canAsk: boolean;
+  reminded: boolean;
+  busy: boolean;
+  onAsk: () => void;
+}) {
   if (!review) {
     return (
       <article className="rounded-xl bg-white p-4 ring-1 ring-slate-200">
         <h2 className="text-sm font-medium">Отзив</h2>
         <p className="mt-2 text-sm text-slate-500">Няма отзив за тази поръчка.</p>
+        {canAsk ? (
+          <>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onAsk}
+              className="mt-3 inline-flex h-10 items-center justify-center rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60"
+            >
+              Напомни за отзив
+            </button>
+            {reminded ? <p className="mt-2 text-xs text-slate-500">Напомнянето вече е изпращано. Може да се прати пак.</p> : null}
+          </>
+        ) : null}
       </article>
     );
   }
@@ -945,15 +1153,6 @@ function OrderReview({ review }: { review: ProductReview | null }) {
   );
 }
 
-function Spinner({ className = "h-4 w-4" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={`${className} animate-spin`} fill="none" aria-hidden>
-      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.4" opacity="0.25" />
-      <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 function Orders({
   orders,
   checks,
@@ -969,17 +1168,26 @@ function Orders({
 }) {
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
+  const [payment, setPayment] = useState<"all" | "cod" | "paid" | "unpaid">("all");
+  const [period, setPeriod] = useState<"all" | "7" | "30" | "90">("all");
+  const [periodStart, setPeriodStart] = useState(0);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [tracking, setTracking] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteAsk, setDeleteAsk] = useState(false);
+  const [deleteOrderAsk, setDeleteOrderAsk] = useState(false);
   const [error, setError] = useState("");
   const [shipment, setShipment] = useState<ShipmentView | null>(null);
   const [checking, setChecking] = useState(false);
   const [pending, setPending] = useState<{ status: string; label: string } | null>(null);
   const [reputation, setReputation] = useState<NekorektenView | null>(null);
   const [checkingReputation, setCheckingReputation] = useState(false);
+  const [remindTarget, setRemindTarget] = useState<ShopOrder | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<ShopOrder | null>(null);
+  const [remindNote, setRemindNote] = useState("");
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -999,13 +1207,15 @@ function Orders({
     setShipment(null);
     setChecking(false);
     setCheckingReputation(false);
+    setDeleteAsk(false);
+    setDeleteOrderAsk(false);
     const order = orders.find((item) => item.id === selectedId);
     const saved = order ? latestCheck(checks, order.phone) : null;
     setReputation(saved ? { count: saved.count, phone: saved.phone, checkedAt: saved.checkedAt, reports: saved.reports } : null);
   }, [selectedId, orders, checks]);
 
   const unclaimedPeople = new Set(
-    orders.filter((order) => order.status === "unclaimed").map((order) => order.email.toLowerCase()),
+    orders.filter((order) => order.status === "unclaimed" && !isTestOrder(order)).map((order) => order.email.toLowerCase()),
   );
 
   function askStatus(status: string, label: string) {
@@ -1018,10 +1228,20 @@ function Orders({
   }
 
   const visible = orders.filter((order) => {
+    if (filter === "test") return isTestOrder(order);
+    if (filter === "all" && order.status === "cancelled") return false;
     if (filter !== "all" && order.status !== filter) return false;
-    const haystack = `${order.number} ${order.customerName} ${order.city} ${order.phone}`.toLowerCase();
-    return haystack.includes(query.trim().toLowerCase());
+    if (payment === "cod" && order.paymentMethod !== "cod") return false;
+    if (payment === "paid" && (order.paymentMethod === "cod" || order.paymentStatus !== "paid")) return false;
+    if (payment === "unpaid" && (order.paymentMethod === "cod" || order.paymentStatus === "paid")) return false;
+    if (periodStart && new Date(order.createdAt).getTime() < periodStart) return false;
+    return matches(query, order.number, order.customerName, order.city, order.phone, order.email, order.trackingCode);
   });
+  const listTotal = visible.reduce(
+    (sum, order) => sum + (order.status === "cancelled" && filter !== "cancelled" ? 0 : order.total),
+    0,
+  );
+  const paged = usePaged(visible, [filter, query, payment, period]);
   const selected = orders.find((order) => order.id === selectedId) ?? null;
 
   async function checkShipment(id: number) {
@@ -1030,6 +1250,7 @@ function Orders({
     try {
       const next = await api<ShipmentView>(`/api/courier/orders/${id}/track`);
       setShipment(next);
+      await onChange();
     } catch (cause) {
       setShipment(null);
       setError(cause instanceof Error ? cause.message : "Еконт не върна статус.");
@@ -1065,6 +1286,82 @@ function Orders({
       setBusy(false);
       setCreating(false);
     }
+  }
+
+  async function deleteTestOrder(id: number) {
+    setBusy(true);
+    setDeleting(true);
+    setDeleteOrderAsk(false);
+    setError("");
+    try {
+      await api(`/api/orders/${id}`, { method: "DELETE" });
+      setSelectedId(null);
+      await onChange();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Тестовата поръчка не се изтри.");
+    } finally {
+      setBusy(false);
+      setDeleting(false);
+    }
+  }
+
+  async function deleteWaybill(id: number) {
+    setBusy(true);
+    setDeleting(true);
+    setDeleteAsk(false);
+    setError("");
+    try {
+      await api(`/api/courier/orders/${id}/label`, { method: "DELETE" });
+      setTracking("");
+      setShipment(null);
+      await onChange();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Товарителницата не се изтри.");
+    } finally {
+      setBusy(false);
+      setDeleting(false);
+    }
+  }
+
+  async function sendOfficeReminder() {
+    if (!remindTarget || busy) return;
+    const order = remindTarget;
+    setBusy(true);
+    setError("");
+    setRemindNote("");
+    try {
+      await api(`/api/orders/${order.id}/office-reminder`, { method: "POST" });
+      setRemindTarget(null);
+      setRemindNote(`Напомнянето е изпратено до ${order.email}.`);
+      await onChange();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Напомнянето не се изпрати.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendReviewReminder() {
+    if (!reviewTarget || busy) return;
+    const order = reviewTarget;
+    setBusy(true);
+    setError("");
+    setRemindNote("");
+    try {
+      await api(`/api/orders/${order.id}/review-reminder`, { method: "POST" });
+      setReviewTarget(null);
+      setRemindNote(`Молбата за отзив е изпратена до ${order.email}.`);
+      await onChange();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Напомнянето за отзив не се изпрати.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function askReview(order: ShopOrder) {
+    setError("");
+    setReviewTarget(order);
   }
 
   async function setStatus(status: string) {
@@ -1107,9 +1404,13 @@ function Orders({
         </button>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">{selected.number}</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-semibold tracking-tight">{selected.number}</h1>
+              {isTestOrder(selected) ? <TestBadge /> : null}
+            </div>
             <p className="mt-1 text-sm text-slate-500">
               {new Date(selected.createdAt).toLocaleString("bg-BG", { dateStyle: "medium", timeStyle: "short" })}
+              {isTestOrder(selected) ? " · не влиза в оборота и в отчета за НАП" : ""}
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs text-white" style={{ background: statusColor[selected.status] }}>
@@ -1148,11 +1449,13 @@ function Orders({
           <Fact
             label="Доставка"
             value={
-              selected.deliveryType === "office" || shipment?.delivery === "До офис"
-                ? `Офис ${selected.officeName || shipment?.officeName || selected.officeCode || shipment?.officeCode || ""}`.trim()
-                : "До адрес"
+              isBoxNow(selected)
+                ? `BOX NOW ${selected.officeName || selected.officeCode || ""}`.trim()
+                : selected.deliveryType === "office" || shipment?.delivery === "До офис"
+                  ? `Офис ${selected.officeName || shipment?.officeName || selected.officeCode || shipment?.officeCode || ""}`.trim()
+                  : "До адрес"
             }
-            tone={selected.deliveryType === "office" || shipment?.delivery === "До офис" ? "office" : "address"}
+            tone={isBoxNow(selected) || selected.deliveryType === "office" || shipment?.delivery === "До офис" ? "office" : "address"}
           />
           <Fact label="Коментар" value={selected.note || "Няма"} tone={selected.note ? "note" : "empty"} />
         </div>
@@ -1171,8 +1474,12 @@ function Orders({
                 <DeliveryField label="Имейл" value={selected.email} href={`mailto:${selected.email}`} />
                 <DeliveryField label="Град" value={selected.city} />
                 <DeliveryField label="Адрес" value={selected.address} wide />
-                <DeliveryField label="Товарителница" value={selected.trackingCode || "Още няма"} href={selected.trackingCode ? econtTrack(selected.trackingCode) : undefined} />
-                <DeliveryField label="Статус в Еконт" value={!selected.trackingCode ? "Няма товарителница" : shipment?.status || "Още не е проверен"} />
+                <DeliveryField label="Товарителница" value={selected.trackingCode || "Още няма"} href={shipmentTrack(selected)} />
+                {isBoxNow(selected) ? (
+                  <DeliveryField label="Куриер" value="BOX NOW · безплатна, само с карта" />
+                ) : (
+                  <DeliveryField label="Статус в Еконт" value={<EcontStatusView order={selected} shipment={shipment} />} />
+                )}
               </dl>
             </article>
             <article className="rounded-xl bg-white p-4 ring-1 ring-slate-200">
@@ -1181,14 +1488,17 @@ function Orders({
                   <h2 className="text-sm font-medium">Некоректен</h2>
                   <p className="mt-1 text-xs text-slate-500">Проверка по телефон {selected.phone || "—"}</p>
                 </div>
-                <button
-                  type="button"
-                  disabled={checkingReputation || !selected.phone}
-                  onClick={() => checkReputation(selected.id)}
-                  className="h-10 rounded-lg bg-slate-900 px-4 text-sm text-white disabled:opacity-60"
-                >
-                  {checkingReputation ? "Проверява се…" : "Провери в Некоректен"}
-                </button>
+                {reputation ? null : (
+                  <button
+                    type="button"
+                    disabled={checkingReputation || !selected.phone}
+                    onClick={() => checkReputation(selected.id)}
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm text-white disabled:opacity-60"
+                  >
+                    {checkingReputation ? <Spinner /> : null}
+                    {checkingReputation ? "Проверява се…" : "Провери в Некоректен"}
+                  </button>
+                )}
               </div>
               {reputation ? (
                 reputation.count === 0 ? (
@@ -1251,7 +1561,13 @@ function Orders({
                 <p className="flex justify-between font-medium"><span>Общо</span><span>{money(selected.total)}</span></p>
               </div>
             </article>
-            <OrderReview review={reviews.find((item) => item.orderId === selected.id) ?? null} />
+            <OrderReview
+              review={reviews.find((item) => item.orderId === selected.id) ?? null}
+              canAsk={selected.status === "completed" && !isTestOrder(selected)}
+              reminded={reviewReminded(selected)}
+              busy={busy}
+              onAsk={() => askReview(selected)}
+            />
           </div>
 
           <div className="space-y-3">
@@ -1279,19 +1595,57 @@ function Orders({
                 Запази товарителницата
               </button>
               {!selected.trackingCode ? (
-                <button type="button" disabled={busy} onClick={() => createWaybill(selected.id)} className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#1f6f73] text-sm text-white disabled:opacity-70">
-                  {creating ? <Spinner /> : null}
-                  {creating ? "Създава се товарителница…" : "Създай в Еконт"}
-                </button>
-              ) : (
-                <button type="button" disabled={checking} onClick={() => checkShipment(selected.id)} className="mt-3 h-10 w-full rounded-lg bg-slate-900 text-sm text-white disabled:opacity-60">
+                <>
+                  <button type="button" disabled={busy} onClick={() => createWaybill(selected.id)} className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#1f6f73] text-sm text-white disabled:opacity-70">
+                    {creating ? <Spinner /> : null}
+                    {creating ? "Създава се товарителница…" : isBoxNow(selected) ? "Създай в BOX NOW" : "Създай в Еконт"}
+                  </button>
+                  <p className="mt-2 text-xs text-slate-500">
+                    {isBoxNow(selected)
+                      ? "Доставката за клиента е безплатна и е платена с карта. Стикерът се пуска към склада на BOX NOW."
+                      : "Клиентът получава SMS. Ако не потърси пратката 7 дни, Еконт я връща и двете доставки са за твоя сметка."}
+                  </p>
+                </>
+              ) : isBoxNow(selected) ? null : (
+                <button type="button" disabled={checking} onClick={() => checkShipment(selected.id)} className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-900 text-sm text-white disabled:opacity-60">
+                  {checking ? <Spinner /> : null}
                   {checking ? "Проверява се…" : "Провери в Еконт"}
                 </button>
               )}
-              {selected.labelUrl ? (
+              {isBoxNow(selected) && selected.trackingCode ? (
+                <button type="button" onClick={() => openBoxNowLabel(selected.id).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Стикерът не се отвори."))} className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-lg bg-slate-900 text-sm font-medium text-white">
+                  Отвори етикета
+                </button>
+              ) : selected.labelUrl ? (
                 <a href={selected.labelUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-lg bg-slate-900 text-sm font-medium text-white">
                   Отвори етикета
                 </a>
+              ) : null}
+              {selected.trackingCode && !waybillLocked(selected) ? (
+                <button type="button" disabled={busy} onClick={() => setDeleteAsk(true)} className="mt-3 h-10 w-full rounded-lg bg-white text-sm text-rose-700 ring-1 ring-rose-200 disabled:opacity-60">
+                  {deleting ? "Изтрива се…" : "Изтрий товарителницата"}
+                </button>
+              ) : null}
+              {selected.trackingCode && waybillLocked(selected) ? (
+                <p className="mt-3 text-xs text-slate-500">Пратката е изпратена. Товарителницата не се трие.</p>
+              ) : null}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setError("");
+                  setRemindTarget(selected);
+                }}
+                className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-lg bg-white text-sm text-slate-800 ring-1 ring-slate-200 disabled:opacity-60"
+              >
+                Напомни, че е в офис
+              </button>
+              {officeReminded(selected) ? <p className="mt-2 text-xs text-slate-500">Напомнянето вече е изпращано.</p> : null}
+              {remindNote ? <p className="mt-2 text-sm text-teal-800">{remindNote}</p> : null}
+              {isTestOrder(selected) ? (
+                <button type="button" disabled={busy} onClick={() => setDeleteOrderAsk(true)} className="mt-3 h-10 w-full rounded-lg bg-white text-sm text-rose-700 ring-1 ring-rose-200 disabled:opacity-60">
+                  {deleting ? "Изтрива се…" : "Изтрий тестовата поръчка"}
+                </button>
               ) : null}
               {error ? <p className="mt-2 text-sm text-rose-700">{error}</p> : null}
               <div className="mt-3">
@@ -1335,13 +1689,49 @@ function Orders({
                 ))}
               </ol>
               {selected.trackingCode ? (
-                <a href={econtTrack(selected.trackingCode)} target="_blank" rel="noreferrer" className="mt-3 block text-sm text-[#1f6f73]">
+                <a href={shipmentTrack(selected)} target="_blank" rel="noreferrer" className="mt-3 block text-sm text-[#1f6f73]">
                   Проследи {selected.trackingCode}
                 </a>
               ) : null}
             </article>
           </div>
         </div>
+        {deleteOrderAsk && isTestOrder(selected) ? (
+          <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4">
+            <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+              <p className="text-sm font-medium">Изтриване на тестова поръчка</p>
+              <p className="mt-2 text-sm text-slate-600">
+                Поръчка {selected.number} от {selected.email} ще бъде махната. Ако има товарителница, тя се отказва.
+              </p>
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" onClick={() => setDeleteOrderAsk(false)} className="h-9 rounded-lg px-3 text-sm text-slate-600">
+                  Назад
+                </button>
+                <button type="button" disabled={busy} onClick={() => deleteTestOrder(selected.id)} className="h-9 rounded-lg bg-rose-700 px-3 text-sm text-white disabled:opacity-60">
+                  Изтрий
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+        {deleteAsk && selected.trackingCode ? (
+          <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4">
+            <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+              <p className="text-sm font-medium">Изтриване на товарителница</p>
+              <p className="mt-2 text-sm text-slate-600">
+                Товарителница {selected.trackingCode} ще бъде изтрита в {isBoxNow(selected) ? "BOX NOW" : "Еконт"} и махната от поръчката.
+              </p>
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" onClick={() => setDeleteAsk(false)} className="h-9 rounded-lg px-3 text-sm text-slate-600">
+                  Назад
+                </button>
+                <button type="button" disabled={busy} onClick={() => deleteWaybill(selected.id)} className="h-9 rounded-lg bg-rose-700 px-3 text-sm text-white disabled:opacity-60">
+                  Изтрий
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
         {pending ? (
           <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4">
             <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
@@ -1363,6 +1753,34 @@ function Orders({
             </div>
           </div>
         ) : null}
+        {remindTarget ? (
+          <ReminderDialog
+            title="Напомняне за офис"
+            body={`${remindTarget.customerName} ще получи имейл на ${remindTarget.email}, че поръчка ${remindTarget.number} е в офис на куриер.`}
+            busy={busy}
+            error={error}
+            onCancel={() => {
+              if (busy) return;
+              setRemindTarget(null);
+              setError("");
+            }}
+            onConfirm={sendOfficeReminder}
+          />
+        ) : null}
+        {reviewTarget ? (
+          <ReminderDialog
+            title="Напомняне за отзив"
+            body={`${reviewTarget.customerName} ще получи имейл на ${reviewTarget.email} с молба да остави отзив за поръчка ${reviewTarget.number}.`}
+            busy={busy}
+            error={error}
+            onCancel={() => {
+              if (busy) return;
+              setReviewTarget(null);
+              setError("");
+            }}
+            onConfirm={sendReviewReminder}
+          />
+        ) : null}
       </div>
     );
   }
@@ -1370,13 +1788,43 @@ function Orders({
   return (
     <div className="mx-auto max-w-6xl">
       <h1 className="text-2xl font-semibold tracking-tight">Поръчки</h1>
+      <p className="mt-1 text-sm text-slate-500">Поръчките от {testOrderEmail} са тестови и не влизат в оборота.</p>
+      {remindNote ? <p className="mt-3 text-sm text-teal-800">{remindNote}</p> : null}
+      {error ? <p className="mt-3 text-sm text-rose-700">{error}</p> : null}
       <div className="mt-4 flex flex-col gap-2">
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Търсене по номер, име, град"
-          className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm md:h-10"
-        />
+        <div className="flex flex-wrap gap-2">
+          <SearchBox
+            value={query}
+            onChange={setQuery}
+            placeholder="Търсене по номер, име, град, телефон, имейл"
+            className="min-w-56 flex-1"
+          />
+          <FilterSelect
+            label="Плащане"
+            value={payment}
+            onChange={setPayment}
+            options={[
+              { id: "all", label: "Всички плащания" },
+              { id: "cod", label: "Наложен платеж" },
+              { id: "paid", label: "Карта · платено" },
+              { id: "unpaid", label: "Карта · чака" },
+            ]}
+          />
+          <FilterSelect
+            label="Период"
+            value={period}
+            onChange={(next) => {
+              setPeriod(next);
+              setPeriodStart(next === "all" ? 0 : Date.now() - Number(next) * 86_400_000);
+            }}
+            options={[
+              { id: "all", label: "За цялото време" },
+              { id: "7", label: "Последните 7 дни" },
+              { id: "30", label: "Последните 30 дни" },
+              { id: "90", label: "Последните 90 дни" },
+            ]}
+          />
+        </div>
         <div className="flex flex-wrap gap-2">
           {["all", ...statusFlow].map((status) => (
             <button
@@ -1390,6 +1838,13 @@ function Orders({
           ))}
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setFilter("test")}
+            className={`h-10 rounded-lg px-3 text-sm ${filter === "test" ? "bg-amber-100 text-amber-950 ring-1 ring-amber-200" : "bg-white text-amber-900 ring-1 ring-amber-200"}`}
+          >
+            Тестови ({orders.filter((order) => isTestOrder(order)).length})
+          </button>
           {exceptionStatuses.map((status) => (
             <button
               key={status}
@@ -1407,19 +1862,27 @@ function Orders({
         <p className="mt-6 text-sm text-slate-500">Няма поръчки за този филтър.</p>
       ) : (
         <div className="mt-4 overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
+          <p className="border-b border-slate-100 px-4 py-3 text-sm text-slate-600">
+            Обща сума <span className="font-medium tabular-nums text-slate-950">{money(listTotal)}</span>
+          </p>
           <ul className="divide-y divide-slate-100 md:hidden">
-            {visible.map((order) => {
+            {paged.items.map((order) => {
               const flagged = unclaimedPeople.has(order.email.toLowerCase()) || (latestCheck(checks, order.phone)?.count ?? 0) > 0;
               return (
                 <li key={order.id} className="px-4 py-3">
                   <button type="button" onClick={() => openOrder(order)} className="w-full text-left">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="font-medium">{order.number}</p>
+                        <p className="flex items-center gap-2 font-medium">{order.number}{isTestOrder(order) ? <TestBadge /> : null}</p>
                         <p className="text-[11px] text-slate-500">{stamp(order.createdAt)} · {paymentLabel(order)}</p>
                       </div>
-                      <span className="shrink-0 rounded-md px-2 py-0.5 text-[11px] text-white" style={{ background: statusColor[order.status] }}>
-                        {statusLabel[order.status]}
+                      <span className="flex shrink-0 flex-col items-end gap-1">
+                        <span className="rounded-md px-2 py-0.5 text-[11px] text-white" style={{ background: statusColor[order.status] }}>
+                          {statusLabel[order.status]}
+                        </span>
+                        {order.courierStatus ? (
+                          <EcontBadge status={order.courierStatus} since={order.courierStaySince} until={order.courierStayUntil} />
+                        ) : null}
                       </span>
                     </div>
                     <p className="mt-2 flex items-center gap-2 text-sm">
@@ -1431,11 +1894,35 @@ function Orders({
                     <p className="break-words text-[11px] text-slate-500">{order.address}</p>
                     <p className="mt-2 text-right tabular-nums font-medium">{money(order.total)}</p>
                   </button>
-                  {order.labelUrl ? (
-                    <a href={order.labelUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex h-10 items-center rounded-lg bg-slate-900 px-3 text-xs font-medium text-white">
-                      Етикет
-                    </a>
-                  ) : null}
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {order.labelUrl ? (
+                      <a href={order.labelUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-lg bg-slate-900 px-3 text-xs font-medium text-white">
+                        Етикет
+                      </a>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setError("");
+                        setRemindTarget(order);
+                      }}
+                      className="inline-flex h-10 items-center rounded-lg bg-white px-3 text-xs font-medium text-slate-800 ring-1 ring-slate-200 disabled:opacity-60"
+                    >
+                      Напомни за офис
+                    </button>
+                    {officeReminded(order) ? <span className="text-[11px] text-slate-500">Изпратено</span> : null}
+                    {order.status === "completed" && !isTestOrder(order) && !orderHasReview(reviews, order.id) ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => askReview(order)}
+                        className="inline-flex h-10 items-center rounded-lg bg-slate-900 px-3 text-xs font-medium text-white disabled:opacity-60"
+                      >
+                        {reviewReminded(order) ? "Пак за отзив" : "Напомни за отзив"}
+                      </button>
+                    ) : null}
+                  </div>
                 </li>
               );
             })}
@@ -1449,14 +1936,15 @@ function Orders({
                 <th className="px-3 py-2 font-medium">Град</th>
                 <th className="px-3 py-2 font-medium">Статус</th>
                 <th className="px-3 py-2 font-medium">Етикет</th>
+                <th className="px-3 py-2 font-medium">Напомняне</th>
                 <th className="px-4 py-2 text-right font-medium">Сума</th>
               </tr>
             </thead>
             <tbody>
-              {visible.map((order) => (
+              {paged.items.map((order) => (
                 <tr key={order.id} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50" onClick={() => openOrder(order)}>
                   <td className="px-4 py-3">
-                    <p className="font-medium">{order.number}</p>
+                    <p className="flex items-center gap-2 font-medium">{order.number}{isTestOrder(order) ? <TestBadge /> : null}</p>
                     <p className="text-[11px] text-slate-500">{stamp(order.createdAt)}</p>
                     <p className="text-[11px] text-slate-500">{paymentLabel(order)}</p>
                   </td>
@@ -1477,6 +1965,11 @@ function Orders({
                     <span className="rounded-md px-2 py-0.5 text-[11px] text-white" style={{ background: statusColor[order.status] }}>
                       {statusLabel[order.status]}
                     </span>
+                    {order.courierStatus ? (
+                      <div className="mt-1.5">
+                        <EcontBadge status={order.courierStatus} since={order.courierStaySince} until={order.courierStayUntil} />
+                      </div>
+                    ) : null}
                   </td>
                   <td className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
                     {order.labelUrl ? (
@@ -1487,6 +1980,30 @@ function Orders({
                       <span className="text-slate-400">—</span>
                     )}
                   </td>
+                  <td className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setError("");
+                        setRemindTarget(order);
+                      }}
+                      className="inline-flex h-8 items-center rounded-lg bg-white px-3 text-xs font-medium text-slate-800 ring-1 ring-slate-200 disabled:opacity-60"
+                    >
+                      В офис
+                    </button>
+                    {officeReminded(order) ? <p className="mt-1 text-[11px] text-slate-500">Изпратено</p> : null}
+                    {order.status === "completed" && !isTestOrder(order) && !orderHasReview(reviews, order.id) ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => askReview(order)}
+                        className="mt-1 inline-flex h-8 items-center rounded-lg bg-slate-900 px-3 text-xs font-medium text-white disabled:opacity-60"
+                      >
+                        {reviewReminded(order) ? "Пак за отзив" : "За отзив"}
+                      </button>
+                    ) : null}
+                  </td>
                   <td className="px-4 py-3 text-right tabular-nums font-medium">{money(order.total)}</td>
                 </tr>
               ))}
@@ -1495,6 +2012,35 @@ function Orders({
           </div>
         </div>
       )}
+      <Pager paged={paged} unit="поръчки" />
+      {remindTarget ? (
+        <ReminderDialog
+          title="Напомняне за офис"
+          body={`${remindTarget.customerName} ще получи имейл на ${remindTarget.email}, че поръчка ${remindTarget.number} е в офис на куриер.`}
+          busy={busy}
+          error={error}
+          onCancel={() => {
+            if (busy) return;
+            setRemindTarget(null);
+            setError("");
+          }}
+          onConfirm={sendOfficeReminder}
+        />
+      ) : null}
+      {reviewTarget ? (
+        <ReminderDialog
+          title="Напомняне за отзив"
+          body={`${reviewTarget.customerName} ще получи имейл на ${reviewTarget.email} с молба да остави отзив за поръчка ${reviewTarget.number}.`}
+          busy={busy}
+          error={error}
+          onCancel={() => {
+            if (busy) return;
+            setReviewTarget(null);
+            setError("");
+          }}
+          onConfirm={sendReviewReminder}
+        />
+      ) : null}
     </div>
   );
 }
@@ -1518,6 +2064,7 @@ function Products({ products, onChange }: { products: Product[]; onChange: () =>
     if (!needle) return true;
     return `${item.name} ${item.subtitle} ${item.description}`.toLowerCase().includes(needle);
   });
+  const paged = usePaged(visible, [filter, needle]);
 
   async function archive(id: number) {
     setBusyId(id);
@@ -1618,7 +2165,7 @@ function Products({ products, onChange }: { products: Product[]; onChange: () =>
         <p className="mt-6 text-sm text-slate-500">Няма продукти за този филтър.</p>
       ) : (
         <ul className="mt-4 divide-y divide-slate-100 overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
-          {visible.map((product) => {
+          {paged.items.map((product) => {
             const cover = product.images[0];
             const stockTone = product.stock === 0 ? "text-rose-700" : product.stock < 15 ? "text-amber-700" : "text-slate-700";
             const busy = busyId === product.id;
@@ -1673,6 +2220,7 @@ function Products({ products, onChange }: { products: Product[]; onChange: () =>
           })}
         </ul>
       )}
+      <Pager paged={paged} unit="продукта" />
     </div>
   );
 }
@@ -1680,16 +2228,32 @@ function Products({ products, onChange }: { products: Product[]; onChange: () =>
 function Couriers({ orders, onChange }: { orders: ShopOrder[]; onChange: () => Promise<void> }) {
   const [settings, setSettings] = useState<CourierSettings | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [removingId, setRemovingId] = useState<number | null>(null);
+  const [confirmId, setConfirmId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [account, setAccount] = useState<CourierAccount | null>(null);
 
   useEffect(() => {
     api<CourierSettings>("/api/courier")
       .then(setSettings)
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Настройките не се заредиха."));
+      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Настройките не се заредиха."))
+      .finally(() => setSettingsLoading(false));
+    api<CourierAccount>("/api/courier/account")
+      .then(setAccount)
+      .catch(() => setAccount(null));
   }, []);
 
-  const waiting = orders.filter((order) => order.status !== "cancelled" && order.status !== "completed" && order.status !== "returned");
+  const [courierQuery, setCourierQuery] = useState("");
+  const [labelFilter, setLabelFilter] = useState<"all" | "none" | "has">("all");
+  const waitingAll = orders.filter((order) => order.status !== "cancelled" && order.status !== "completed" && order.status !== "returned");
+  const waiting = waitingAll.filter((order) => {
+    if (labelFilter === "none" && order.trackingCode) return false;
+    if (labelFilter === "has" && !order.trackingCode) return false;
+    return matches(courierQuery, order.number, order.customerName, order.city, order.address, order.trackingCode);
+  });
+  const waitingPaged = usePaged(waiting, [courierQuery, labelFilter]);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -1699,6 +2263,7 @@ function Couriers({ orders, onChange }: { orders: ShopOrder[]; onChange: () => P
     try {
       const next = await api<CourierSettings>("/api/courier", { method: "PUT", body: JSON.stringify(settings) });
       setSettings(next);
+      setAccount(await api<CourierAccount>("/api/courier/account"));
       setSaved("Подателят е записан.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Настройките не се записаха.");
@@ -1718,17 +2283,43 @@ function Couriers({ orders, onChange }: { orders: ShopOrder[]; onChange: () => P
     }
   }
 
+  async function remove(id: number) {
+    setRemovingId(id);
+    setError("");
+    try {
+      await api(`/api/courier/orders/${id}/label`, { method: "DELETE" });
+      setConfirmId(null);
+      await onChange();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Товарителницата не се изтри.");
+    } finally {
+      setRemovingId(null);
+    }
+  }
+
   return (
     <div className="mx-auto max-w-5xl">
       <h1 className="text-2xl font-semibold tracking-tight">Куриери</h1>
-      <p className="mt-2 text-sm text-slate-500">Еконт. Един клик създава товарителница и записва номера към поръчката.</p>
+      <p className="mt-2 text-sm text-slate-500">Еконт. Един клик създава товарителница и записва номера към поръчката. Клиентът получава SMS, а непотърсена пратка след 7 дни се връща за твоя сметка.</p>
       {error ? <p className="mt-3 text-sm text-rose-700">{error}</p> : null}
       {saved ? <p className="mt-3 text-sm text-teal-800">{saved}</p> : null}
+      {settingsLoading ? <Loader label="Зареждаме настройките…" className="py-10" /> : null}
 
       {settings ? (
         <form onSubmit={save} className="mt-5 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-medium">Подател</h2>
+            <div>
+              <h2 className="text-sm font-medium">Подател</h2>
+              {account && !account.demo && account.template ? (
+                <p className="mt-1 text-sm text-slate-500">Договор за наложен платеж {account.template}{account.name ? ` · ${account.name}` : ""}</p>
+              ) : null}
+              {account && !account.demo && account.officeName ? (
+                <p className="mt-1 text-sm text-slate-500">
+                  Тръгва от офис {account.officeName}
+                  {account.officeAddress ? ` · ${account.officeAddress.trim()}` : ""}
+                </p>
+              ) : null}
+            </div>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={settings.useDemo} onChange={(event) => setSettings({ ...settings, useDemo: event.target.checked })} />
               Демо на Еконт
@@ -1736,7 +2327,10 @@ function Couriers({ orders, onChange }: { orders: ShopOrder[]; onChange: () => P
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <input className={courierField} value={settings.senderName} onChange={(event) => setSettings({ ...settings, senderName: event.target.value })} placeholder="Име" />
-            <input className={courierField} value={settings.senderPhone} onChange={(event) => setSettings({ ...settings, senderPhone: event.target.value })} placeholder="Телефон" />
+            <input className={courierField} value={settings.senderPhone} onChange={(event) => setSettings({ ...settings, senderPhone: event.target.value })} placeholder="Телефон +359" />
+            {!settings.senderPhone.trim() ? (
+              <p className="text-sm text-rose-700 sm:col-span-2">За BOX NOW тук трябва телефон на подателя във формат +359. Без него товарителницата не се създава.</p>
+            ) : null}
             <input className={courierField} value={settings.city} onChange={(event) => setSettings({ ...settings, city: event.target.value })} placeholder="Град" />
             <input className={courierField} value={settings.postCode} onChange={(event) => setSettings({ ...settings, postCode: event.target.value })} placeholder="Пощенски код" />
             <input className={courierField} value={settings.street} onChange={(event) => setSettings({ ...settings, street: event.target.value })} placeholder="Улица" />
@@ -1744,45 +2338,101 @@ function Couriers({ orders, onChange }: { orders: ShopOrder[]; onChange: () => P
             <input className={courierField} value={settings.username} onChange={(event) => setSettings({ ...settings, username: event.target.value })} placeholder="Потребител в Еконт" />
             <input className={courierField} type="password" value={settings.password} onChange={(event) => setSettings({ ...settings, password: event.target.value })} placeholder="Парола, ако я сменяш" />
           </div>
+          <h2 className="mt-5 text-sm font-medium">BOX NOW</h2>
+          <p className="mt-1 text-sm text-slate-500">Партньорски акаунт за автомати. Доставката за клиента е безплатна и се плаща само с карта.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <input className={courierField} value={settings.boxNowClientId ?? ""} onChange={(event) => setSettings({ ...settings, boxNowClientId: event.target.value })} placeholder="Client ID" />
+            <input className={courierField} type="password" value={settings.boxNowClientSecret ?? ""} onChange={(event) => setSettings({ ...settings, boxNowClientSecret: event.target.value })} placeholder="Client secret, ако го сменяш" />
+            <input className={courierField} value={settings.boxNowApiUrl ?? ""} onChange={(event) => setSettings({ ...settings, boxNowApiUrl: event.target.value })} placeholder="API адрес" />
+            <input className={courierField} value={settings.boxNowPartnerId ?? ""} onChange={(event) => setSettings({ ...settings, boxNowPartnerId: event.target.value })} placeholder="Partner ID" />
+            <input className={courierField} value={settings.boxNowWarehouseId ?? ""} onChange={(event) => setSettings({ ...settings, boxNowWarehouseId: event.target.value })} placeholder="Warehouse ID" />
+            <input className={courierField} inputMode="numeric" value={String(settings.boxNowCompartmentSize ?? 1)} onChange={(event) => setSettings({ ...settings, boxNowCompartmentSize: Number(event.target.value) || 1 })} placeholder="Размер 1, 2 или 3" />
+          </div>
           <button type="submit" className="mt-3 h-10 rounded-lg bg-slate-900 px-4 text-sm text-white">Запази подателя</button>
         </form>
       ) : null}
 
+      <div className="mt-4 flex flex-wrap gap-2">
+        <SearchBox value={courierQuery} onChange={setCourierQuery} placeholder="Търсене по номер, име, град, товарителница" className="min-w-56 flex-1" />
+        <FilterSelect
+          label="Товарителница"
+          value={labelFilter}
+          onChange={setLabelFilter}
+          options={[
+            { id: "all", label: `Всички (${waitingAll.length})` },
+            { id: "none", label: `Без товарителница (${waitingAll.filter((order) => !order.trackingCode).length})` },
+            { id: "has", label: `С товарителница (${waitingAll.filter((order) => order.trackingCode).length})` },
+          ]}
+        />
+      </div>
+      {waiting.length === 0 ? <p className="mt-4 text-sm text-slate-500">Няма пратки за този филтър.</p> : null}
       <ul className="mt-4 space-y-3">
-        {waiting.map((order) => (
+        {waitingPaged.items.map((order) => (
           <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
             <div>
-              <p className="font-medium">{order.number}</p>
-              <p className="mt-1 text-sm text-slate-600">{order.customerName} · {order.city}</p>
+              <p className="flex items-center gap-2 font-medium">{order.number}{isTestOrder(order) ? <TestBadge /> : null}</p>
+              <p className="mt-1 text-sm text-slate-600">{order.customerName} · {isBoxNow(order) ? "BOX NOW · " : ""}{order.city}</p>
               <p className="text-sm text-slate-500">{order.address}</p>
               {order.trackingCode ? (
-                <a href={econtTrack(order.trackingCode)} target="_blank" rel="noreferrer" className="mt-1 block text-sm text-[#1f6f73]">
+                <a href={shipmentTrack(order)} target="_blank" rel="noreferrer" className="mt-1 block text-sm text-[#1f6f73]">
                   Товарителница {order.trackingCode}
                 </a>
               ) : null}
             </div>
             {order.trackingCode ? (
-              order.labelUrl ? (
-                <a href={order.labelUrl} target="_blank" rel="noreferrer" className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-slate-900 px-4 text-sm font-medium text-white sm:h-10 sm:w-auto">
-                  Отвори етикета
-                </a>
-              ) : (
-                <span className="text-sm text-slate-500">Има номер</span>
-              )
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+                {isBoxNow(order) ? (
+                  <button type="button" onClick={() => openBoxNowLabel(order.id).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Стикерът не се отвори."))} className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-slate-900 px-4 text-sm font-medium text-white sm:h-10 sm:w-auto">
+                    Отвори етикета
+                  </button>
+                ) : order.labelUrl ? (
+                  <a href={order.labelUrl} target="_blank" rel="noreferrer" className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-slate-900 px-4 text-sm font-medium text-white sm:h-10 sm:w-auto">
+                    Отвори етикета
+                  </a>
+                ) : (
+                  <span className="text-sm text-slate-500">Има номер</span>
+                )}
+                {confirmId === order.id ? (
+                  <div className="flex w-full gap-2 sm:w-auto">
+                    <button type="button" disabled={removingId === order.id} onClick={() => remove(order.id)} className="inline-flex h-11 flex-1 items-center justify-center rounded-lg bg-rose-700 px-4 text-sm text-white disabled:opacity-70 sm:h-10 sm:flex-none">
+                      {removingId === order.id ? "Изтрива се…" : "Изтрий"}
+                    </button>
+                    <button type="button" disabled={removingId === order.id} onClick={() => setConfirmId(null)} className="inline-flex h-11 items-center justify-center rounded-lg px-3 text-sm text-slate-600 sm:h-10">
+                      Назад
+                    </button>
+                  </div>
+                ) : waybillLocked(order) ? (
+                  <p className="text-sm text-slate-500">Пратката е изпратена. Товарителницата не се трие.</p>
+                ) : (
+                  <button type="button" disabled={removingId === order.id} onClick={() => setConfirmId(order.id)} className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-white px-4 text-sm text-rose-700 ring-1 ring-rose-200 disabled:opacity-70 sm:h-10 sm:w-auto">
+                    Изтрий товарителницата
+                  </button>
+                )}
+              </div>
             ) : (
               <button type="button" disabled={busyId === order.id} onClick={() => create(order.id)} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#1f6f73] px-4 text-sm text-white disabled:opacity-70 sm:h-10 sm:w-auto">
                 {busyId === order.id ? <Spinner /> : null}
-                {busyId === order.id ? "Създава се товарителница…" : "Създай товарителница"}
+                {busyId === order.id ? "Създава се товарителница…" : isBoxNow(order) ? "Създай в BOX NOW" : "Създай товарителница"}
               </button>
             )}
           </li>
         ))}
       </ul>
+      <Pager paged={waitingPaged} unit="пратки" />
     </div>
   );
 }
 
 const courierField = "h-10 rounded-lg border border-slate-200 px-3 text-sm";
+
+type CourierAccount = {
+  demo: boolean;
+  name: string;
+  template: string;
+  officeCode: string;
+  officeName: string;
+  officeAddress: string;
+};
 
 type CourierSettings = {
   useDemo: boolean;
@@ -1796,6 +2446,12 @@ type CourierSettings = {
   streetNumber: string;
   weight: number;
   description: string;
+  boxNowClientId?: string;
+  boxNowClientSecret?: string;
+  boxNowApiUrl?: string;
+  boxNowPartnerId?: string;
+  boxNowWarehouseId?: string;
+  boxNowCompartmentSize?: number;
 };
 
 function blogInput() {
@@ -1819,12 +2475,18 @@ function Blog({ posts, onChange }: { posts: BlogEntry[]; onChange: () => Promise
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "published" | "hidden">("all");
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft || busy) return;
     if (!draft.image) {
       setError("Качи снимка за статията.");
+      return;
+    }
+    if (!blogBodyHasContent(draft.body)) {
+      setError("Напиши текста или добави снимка в статията.");
       return;
     }
     setBusy(true);
@@ -1876,6 +2538,21 @@ function Blog({ posts, onChange }: { posts: BlogEntry[]; onChange: () => Promise
     }
   }
 
+  const publishedCount = posts.filter((post) => post.isPublished).length;
+  const needle = query.trim().toLowerCase();
+  const visible = posts.filter((post) => {
+    if (filter === "published" && !post.isPublished) return false;
+    if (filter === "hidden" && post.isPublished) return false;
+    if (!needle) return true;
+    return `${post.title} ${post.excerpt}`.toLowerCase().includes(needle);
+  });
+  const paged = usePaged(visible, [filter, needle]);
+  const filters: { id: typeof filter; label: string }[] = [
+    { id: "all", label: "Всички" },
+    { id: "published", label: "Публикувани" },
+    { id: "hidden", label: "Скрити" },
+  ];
+
   if (draft) {
     return (
       <div className="mx-auto max-w-3xl">
@@ -1912,10 +2589,7 @@ function Blog({ posts, onChange }: { posts: BlogEntry[]; onChange: () => Promise
             Кратко описание
             <textarea className={blogInput()} rows={2} value={draft.excerpt} onChange={(event) => setDraft({ ...draft, excerpt: event.target.value })} />
           </label>
-          <label className="block text-xs text-slate-500">
-            Текст
-            <textarea className={blogInput()} required rows={8} value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} placeholder="Нов абзац с празен ред." />
-          </label>
+          <BlogComposer key={draft.id || "new"} value={draft.body} onChange={(body) => setDraft({ ...draft, body })} />
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs text-slate-500">
               Дата
@@ -1949,60 +2623,98 @@ function Blog({ posts, onChange }: { posts: BlogEntry[]; onChange: () => Promise
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-6xl">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Блог</h1>
-          <p className="mt-1 text-sm text-slate-500">{posts.filter((post) => post.isPublished).length} публикувани</p>
+          <p className="mt-1 text-sm text-slate-500">
+            {publishedCount} {publishedCount === 1 ? "публикувана" : "публикувани"} · {posts.length} общо
+          </p>
         </div>
         <button type="button" onClick={() => { setError(""); setDraft(empty); }} className="inline-flex h-10 items-center rounded-lg bg-slate-900 px-4 text-sm font-medium text-white">
           Нова статия
         </button>
       </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Търсене по заглавие или описание"
+          className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm sm:h-10 sm:min-w-56 sm:flex-1"
+        />
+        {filters.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setFilter(item.id)}
+            className={`h-10 rounded-lg px-3 text-sm ${filter === item.id ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
       {error ? <p className="mt-3 text-sm text-rose-700">{error}</p> : null}
+
       {posts.length === 0 ? (
         <p className="mt-6 rounded-2xl bg-white px-5 py-10 text-center text-sm text-slate-500 ring-1 ring-slate-200">Няма статии.</p>
+      ) : visible.length === 0 ? (
+        <p className="mt-6 text-sm text-slate-500">{needle ? "Няма статии за това търсене." : "Няма статии в този филтър."}</p>
       ) : (
-        <ul className="mt-5 space-y-3">
-          {posts.map((post) => (
-            <li key={post.id} className="flex gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200 sm:gap-4">
-              <button type="button" onClick={() => setDraft(post)} className="h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-slate-100 sm:h-24 sm:w-32">
+        <ul className="mt-4 divide-y divide-slate-100 overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
+          {paged.items.map((post) => (
+            <li key={post.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
+              <button type="button" onClick={() => setDraft(post)} className="h-16 w-24 shrink-0 overflow-hidden rounded-lg bg-slate-100 sm:h-20 sm:w-32">
                 {post.image ? <img src={mediaSrc(post.image)} alt="" className="h-full w-full object-cover" /> : null}
               </button>
-              <div className="min-w-0 flex-1 py-1">
+              <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-medium text-slate-950">{post.title}</p>
                   <span className={`rounded-md px-2 py-0.5 text-[11px] ${post.isPublished ? "bg-teal-50 text-teal-800" : "bg-slate-100 text-slate-500"}`}>
                     {post.isPublished ? "Публикувана" : "Скрита"}
                   </span>
                 </div>
-                {post.excerpt ? <p className="mt-1 line-clamp-2 text-sm text-slate-600">{post.excerpt}</p> : null}
-                <p className="mt-2 text-xs text-slate-500">
-                  {post.date.slice(0, 10)} · {post.readMinutes} мин
+                {post.excerpt ? <p className="mt-1 line-clamp-1 text-sm text-slate-500">{post.excerpt}</p> : null}
+                <p className="mt-1 text-xs text-slate-500">
+                  {formatBlogDate(post.date)} · {post.readMinutes} мин четене
                 </p>
-                <div className="mt-2 flex gap-3 text-xs">
-                  <button type="button" onClick={() => setDraft(post)} className="text-[#1f6f73]">Редакция</button>
-                  {confirmId === post.id ? (
-                    <>
-                      <button type="button" disabled={busy} onClick={() => remove(post.id)} className="text-rose-700">Потвърди</button>
-                      <button type="button" onClick={() => setConfirmId(null)} className="text-slate-500">Назад</button>
-                    </>
-                  ) : (
-                    <button type="button" onClick={() => setConfirmId(post.id)} className="text-slate-500">Изтрий</button>
-                  )}
-                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setDraft(post)} className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white">
+                  Редактирай
+                </button>
+                {post.isPublished ? (
+                  <a href={publicPath(`/blog/${post.slug}/`)} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-lg bg-white px-4 text-sm font-medium text-slate-800 ring-1 ring-slate-300">
+                    Виж
+                  </a>
+                ) : null}
+                {confirmId === post.id ? (
+                  <>
+                    <button type="button" disabled={busy} onClick={() => remove(post.id)} className="h-10 rounded-lg bg-rose-700 px-4 text-sm font-medium text-white disabled:opacity-50">
+                      Да, изтрий
+                    </button>
+                    <button type="button" onClick={() => setConfirmId(null)} className="h-10 rounded-lg bg-white px-4 text-sm font-medium text-slate-700 ring-1 ring-slate-300">
+                      Отказ
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" onClick={() => setConfirmId(post.id)} className="h-10 rounded-lg bg-white px-4 text-sm font-medium text-rose-700 ring-1 ring-rose-200">
+                    Изтрий
+                  </button>
+                )}
               </div>
             </li>
           ))}
         </ul>
       )}
+      <Pager paged={paged} unit="статии" />
     </div>
   );
 }
 
 function Users({ users, orders, checks }: { users: UserRow[]; orders: ShopOrder[]; checks: ReputationCheck[] }) {
   const unclaimedEmails = new Set(
-    orders.filter((order) => order.status === "unclaimed").map((order) => order.email.toLowerCase()),
+    orders.filter((order) => order.status === "unclaimed" && !isTestOrder(order)).map((order) => order.email.toLowerCase()),
   );
   const people = [
     ...users.map((person) => ({
@@ -2023,13 +2735,41 @@ function Users({ users, orders, checks }: { users: UserRow[]; orders: ShopOrder[
         role: "От поръчка",
       })),
   ];
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<"all" | "account" | "guest" | "flagged" | "admin">("all");
+  const flaggedOf = (person: (typeof people)[number]) =>
+    unclaimedEmails.has(person.email.toLowerCase()) || (latestCheck(checks, person.phone)?.count ?? 0) > 0;
+  const shown = people.filter((person) => {
+    if (kind === "account" && person.role !== "Клиент") return false;
+    if (kind === "guest" && person.role !== "От поръчка") return false;
+    if (kind === "admin" && person.role !== "Админ") return false;
+    if (kind === "flagged" && !flaggedOf(person)) return false;
+    return matches(query, person.name, person.email, person.phone);
+  });
+  const paged = usePaged(shown, [query, kind]);
 
   return (
     <div>
       <h1 className="text-2xl font-semibold tracking-tight">Потребители</h1>
       <p className="mt-2 text-sm text-slate-500">В червено са непотърсените пратки и телефоните със сигнал в Некоректен.</p>
-      <ul className="mt-6 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        {people.map((person) => {
+      <div className="mt-4 flex flex-wrap gap-2">
+        <SearchBox value={query} onChange={setQuery} placeholder="Търсене по име, имейл, телефон" className="min-w-56 flex-1" />
+        <FilterSelect
+          label="Вид"
+          value={kind}
+          onChange={setKind}
+          options={[
+            { id: "all", label: `Всички (${people.length})` },
+            { id: "account", label: "С профил" },
+            { id: "guest", label: "Само от поръчка" },
+            { id: "flagged", label: "Със сигнал" },
+            { id: "admin", label: "Админи" },
+          ]}
+        />
+      </div>
+      {shown.length === 0 ? <p className="mt-4 text-sm text-slate-500">Няма хора за този филтър.</p> : null}
+      <ul className="mt-4 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white empty:hidden">
+        {paged.items.map((person) => {
           const check = latestCheck(checks, person.phone);
           const missed = unclaimedEmails.has(person.email.toLowerCase());
           const flagged = missed || (check?.count ?? 0) > 0;
@@ -2057,6 +2797,7 @@ function Users({ users, orders, checks }: { users: UserRow[]; orders: ShopOrder[
           );
         })}
       </ul>
+      <Pager paged={paged} unit="души" />
     </div>
   );
 }

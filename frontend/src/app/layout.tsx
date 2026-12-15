@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Cormorant_Garamond, Great_Vibes, Manrope } from "next/font/google";
+import { Cormorant_Garamond, Manrope } from "next/font/google";
 import Script from "next/script";
 import { Analytics } from "@/components/Analytics";
 import { AuthProvider } from "@/components/AuthProvider";
@@ -23,12 +23,6 @@ const body = Manrope({
   variable: "--font-body",
   subsets: ["latin", "cyrillic"],
   weight: ["300", "400", "500", "600"],
-});
-
-const script = Great_Vibes({
-  variable: "--font-script-face",
-  subsets: ["latin"],
-  weight: "400",
 });
 
 const description =
@@ -67,10 +61,13 @@ export default function RootLayout({
     <html
       lang="bg"
       data-scroll-behavior="smooth"
-      className={`${display.variable} ${body.variable} ${script.variable} h-full antialiased`}
+      className={`${display.variable} ${body.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col font-sans text-ink">
         <JsonLd data={organizationGraph()} />
+        <Script id="skip-login-when-signed-in" strategy="beforeInteractive">
+          {`(function(){try{var path=location.pathname;var at=path.search(/(^|\\/)(vhod|registracia)\\/?$/);if(at<0||!localStorage.getItem("rosi-token"))return;var role=localStorage.getItem("rosi-role");location.replace(path.slice(0,at)+(role==="Admin"?"/admin/":"/profil/"));}catch(e){}})();`}
+        </Script>
         {trackingConfig.gtmId || trackingConfig.gaId || trackingConfig.pixelId || trackingConfig.clarityId ? (
           <Script id="consent-defaults" strategy="beforeInteractive">
             {consentBootstrap}

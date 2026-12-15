@@ -26,7 +26,6 @@ export function CookieConsent() {
   const [view, setView] = useState<View>("choice");
   const [ready, setReady] = useState(false);
   const admin = pathname.startsWith("/admin");
-  const checkout = pathname.replace(/\/$/, "") === "/porachka";
   const open = !admin && (forced || (ready && choice === null));
 
   useEffect(() => {
@@ -82,11 +81,7 @@ export function CookieConsent() {
       aria-describedby="cookie-text"
       className={`cookie-card fixed inset-x-0 z-[55] border-t border-line bg-paper shadow-[0_-16px_40px_-28px_rgba(78,69,62,0.5)] sm:inset-x-auto sm:right-6 sm:border sm:shadow-[0_22px_50px_-24px_rgba(78,69,62,0.55)] ${
         view === "settings" ? "sm:w-[34rem]" : "sm:w-[24rem]"
-      } ${
-        checkout
-          ? "bottom-[calc(0.75rem+3rem+max(0.75rem,env(safe-area-inset-bottom,0px))+1px)] sm:bottom-6"
-          : "bottom-0 pb-[env(safe-area-inset-bottom,0px)] sm:bottom-6 sm:pb-0"
-      }`}
+      } bottom-0 pb-[env(safe-area-inset-bottom,0px)] sm:bottom-6 sm:pb-0`}
     >
       {view === "choice" ? (
         <div className="px-4 pt-4 pb-4 sm:p-5">

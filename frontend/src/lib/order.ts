@@ -16,7 +16,8 @@ export type PlacedOrder = {
   total: number;
   customer: OrderCustomer;
   payment?: "card" | "cod";
-  delivery?: "address" | "office";
+  courier?: "econt" | "boxnow";
+  delivery?: "address" | "office" | "locker";
   discount?: number;
   shipping?: number;
   eventId?: string;

@@ -14,6 +14,14 @@ public class Promotion
 
 public class PromoCode
 {
+    public const string NewsletterCode = "GRIZHA15";
+    public const int NewsletterPercent = 15;
+    public const string NovemberCode = "NOEMVRI20";
+    public const int NovemberPercent = 20;
+    public const string NovemberName = "Ноември";
+    // 23:59 на 31 декември в България (EET, UTC+2).
+    public static readonly DateTime NovemberEndsAt = new(2026, 12, 31, 21, 59, 59, DateTimeKind.Utc);
+
     public int Id { get; set; }
     public string Code { get; set; } = string.Empty;
     public int Percent { get; set; }
@@ -52,14 +60,20 @@ public class CourierSettings
     public bool UseDemo { get; set; } = true;
     public string Username { get; set; } = "iasp-dev";
     public string Password { get; set; } = "1Asp-dev";
-    public string SenderName { get; set; } = "Росица Неделчева";
-    public string SenderPhone { get; set; } = "0895563333";
-    public string City { get; set; } = "София";
-    public string PostCode { get; set; } = "1000";
-    public string Street { get; set; } = "ул. Проф. Александър Фол";
-    public string StreetNumber { get; set; } = "2";
+    public string SenderName { get; set; } = "ЕР Терапи ЕООД";
+    public string SenderPhone { get; set; } = "";
+    public string City { get; set; } = "Пазарджик";
+    public string PostCode { get; set; } = "4400";
+    public string Street { get; set; } = "ул. Хаджи Поптилев";
+    public string StreetNumber { get; set; } = "1";
     public double Weight { get; set; } = 1;
     public string Description { get; set; } = "Терапевтични карти";
+    public string BoxNowClientId { get; set; } = "";
+    public string BoxNowClientSecret { get; set; } = "";
+    public string BoxNowApiUrl { get; set; } = "https://api-production.boxnow.bg";
+    public string BoxNowPartnerId { get; set; } = "";
+    public string BoxNowWarehouseId { get; set; } = "";
+    public int BoxNowCompartmentSize { get; set; } = 1;
 }
 
 public class PublicOffers
