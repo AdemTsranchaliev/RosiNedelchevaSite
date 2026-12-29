@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useRef, useState, type PointerEvent } from "react";
 import { product, siteImages } from "@/lib/content";
 
-const gallery = [
+const photos = [
   {
     src: product.imageFan,
     alt: "Картите, подредени на ветрило",
@@ -46,7 +46,11 @@ function Chevron({ direction }: { direction: "left" | "right" }) {
   );
 }
 
-export function ProductGallery() {
+const boxFirst = [photos[1], photos[0], ...photos.slice(2)];
+
+/** `lead` opens with the box and loads that photo right away, for when the gallery is at the top of the page. */
+export function ProductGallery({ lead = false }: { lead?: boolean }) {
+  const gallery = lead ? boxFirst : photos;
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
   const dragRef = useRef(0);
   const draggingRef = useRef(false);
@@ -123,6 +127,7 @@ export function ProductGallery() {
                   src={image.src}
                   alt={index === active ? image.alt : ""}
                   fill
+                  preload={lead && index === 0}
                   draggable={false}
                   className={`pointer-events-none ${image.fit}`}
                   sizes="(max-width: 1024px) 92vw, 46vw"

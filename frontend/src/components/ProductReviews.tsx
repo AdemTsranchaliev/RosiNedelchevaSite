@@ -178,23 +178,22 @@ export function ProductReviews({ productId = 1 }: { productId?: number }) {
   const openPhotos = (images: string[], index: number) => setOpen({ images, index });
 
   return (
-    <section id="revyuta" className="scroll-mt-24 border-t border-line bg-paper px-5 py-16 text-ink md:px-8 md:py-24">
-      <div className="mx-auto max-w-6xl">
+    <section id="revyuta" className="scroll-mt-24 bg-paper px-5 pt-14 text-ink md:px-8 md:pt-24">
+      <div className="mx-auto max-w-7xl">
         <div className="flex flex-wrap items-end justify-between gap-8">
           <div>
-            <p className="text-[11px] font-medium uppercase tracking-[0.28em] text-accent">От купувачи</p>
-            <h2 className="mt-3 font-display text-4xl tracking-tight md:text-5xl">Ревюта</h2>
+            <h2 className="font-display text-4xl font-medium tracking-tight md:text-5xl">Ревюта</h2>
           </div>
           {total > 0 ? (
             <div className="flex items-center gap-4">
               <p className="font-display text-6xl leading-none tracking-tight">{score}</p>
               <div>
                 <Stars rating={average} className="h-4 w-4" />
-                <p className="mt-1.5 text-sm font-light text-ink-soft">{reviewCountLabel(total)}</p>
+                <p className="mt-1.5 text-sm text-ink-soft">{reviewCountLabel(total)}</p>
               </div>
             </div>
           ) : (
-            <p className="max-w-xs text-[15px] font-light leading-relaxed text-ink-soft">Все още няма публикувани ревюта.</p>
+            <p className="max-w-xs text-[15px] leading-relaxed text-ink-soft">Все още няма публикувани ревюта.</p>
           )}
         </div>
 
@@ -220,7 +219,7 @@ export function ProductReviews({ productId = 1 }: { productId?: number }) {
                       }`}
                     >
                       <span className="text-sm tabular-nums">{star}</span>
-                      <span className="h-px overflow-hidden bg-ink/15">
+                      <span className="h-1.5 overflow-hidden rounded-full bg-ink/15">
                         <span className={`block h-full ${active ? "bg-accent" : "bg-ink/70"}`} style={{ width: `${width}%` }} />
                       </span>
                       <span className="text-right text-xs tabular-nums">{count}</span>
@@ -237,7 +236,7 @@ export function ProductReviews({ productId = 1 }: { productId?: number }) {
                     setPhotosOnly((value) => !value);
                     setVisible(PAGE_SIZE);
                   }}
-                  className={`text-[11px] font-medium uppercase tracking-[0.16em] disabled:cursor-default disabled:opacity-40 ${
+                  className={`text-[15px] font-semibold disabled:cursor-default disabled:opacity-40 ${
                     photosOnly ? "text-ink underline decoration-accent underline-offset-[6px]" : "text-ink-soft"
                   }`}
                 >
@@ -258,7 +257,7 @@ export function ProductReviews({ productId = 1 }: { productId?: number }) {
                         setSort(value);
                         setVisible(PAGE_SIZE);
                       }}
-                      className={`text-[11px] font-medium uppercase tracking-[0.16em] ${
+                      className={`text-[15px] font-semibold ${
                         sort === value ? "text-ink underline decoration-accent/70 underline-offset-[6px]" : "text-ink-soft"
                       }`}
                     >
@@ -266,7 +265,7 @@ export function ProductReviews({ productId = 1 }: { productId?: number }) {
                     </button>
                   ))}
                 </div>
-                <p className="text-sm font-light text-ink-soft">
+                <p className="text-sm text-ink-soft">
                   {filtered.length === total ? reviewCountLabel(filtered.length) : `${filtered.length} от ${total}`}
                 </p>
               </div>
@@ -281,14 +280,14 @@ export function ProductReviews({ productId = 1 }: { productId?: number }) {
                 ))}
               </ul>
             ) : (
-              <p className="mt-8 border-t border-ink/10 py-10 text-[15px] font-light text-ink-soft">Няма ревюта за този избор.</p>
+              <p className="mt-8 border-t border-ink/10 py-10 text-[15px] text-ink-soft">Няма ревюта за този избор.</p>
             )}
 
             {remaining > 0 ? (
               <button
                 type="button"
                 onClick={() => setVisible((count) => count + PAGE_SIZE)}
-                className="w-full border-t border-ink/10 py-6 text-[11px] font-medium uppercase tracking-[0.18em] text-ink-soft transition hover:text-ink"
+                className="w-full border-t border-ink/10 py-6 text-[15px] font-semibold text-ink-soft transition hover:text-ink"
               >
                 Покажи още · {Math.min(PAGE_SIZE, remaining)}
               </button>
@@ -388,19 +387,19 @@ function ReviewCard({
     <article id={`revyu-${review.id}`} className="grid scroll-mt-28 gap-4 border-b border-ink/10 py-8 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-12">
       <div>
         <p className="font-display text-2xl leading-none tracking-tight">{review.authorName}</p>
-        {review.city ? <p className="mt-2 text-sm font-light text-ink-soft">{review.city}</p> : null}
-        <p className="mt-3 text-[11px] font-light tracking-wide text-ink-soft">{formatReviewDate(review.createdAt)}</p>
+        {review.city ? <p className="mt-2 text-sm text-ink-soft">{review.city}</p> : null}
+        <p className="mt-3 text-sm text-ink-soft">{formatReviewDate(review.createdAt)}</p>
       </div>
       <div>
         <Stars rating={review.rating} />
         {review.body ? (
-          <p className={`mt-3 max-w-2xl text-[15px] font-light leading-relaxed ${expanded || !long ? "" : "line-clamp-3"}`}>{review.body}</p>
+          <p className={`mt-3 max-w-2xl text-[15px] leading-relaxed ${expanded || !long ? "" : "line-clamp-3"}`}>{review.body}</p>
         ) : null}
         {long ? (
           <button
             type="button"
             onClick={() => setExpanded((value) => !value)}
-            className="mt-2 text-[11px] font-medium uppercase tracking-[0.16em] text-accent"
+            className="mt-2 text-[15px] font-semibold text-accent"
           >
             {expanded ? "Скрий" : "Прочети"}
           </button>
@@ -448,7 +447,7 @@ function PhotoFrame({
       type="button"
       onClick={onOpen}
       aria-label={label}
-      className={`group relative block h-20 w-20 overflow-hidden bg-[#e4d9d0] ${className}`}
+      className={`group relative block h-20 w-20 overflow-hidden rounded-xl bg-[#e4d9d0] ${className}`}
     >
       <img
         src={mediaSrc(src)}

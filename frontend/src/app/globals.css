@@ -379,6 +379,17 @@ body {
   transform: rotateY(180deg);
 }
 
+.card-flip.card-opens {
+  transform: rotateY(180deg);
+  animation: card-opens 0.9s cubic-bezier(0.4, 0.05, 0.2, 1) 0.35s backwards;
+}
+
+@keyframes card-opens {
+  from {
+    transform: rotateY(0deg);
+  }
+}
+
 .card-face {
   position: absolute;
   inset: 0;
@@ -437,20 +448,6 @@ body {
   opacity: 1;
   transform: translateY(0);
   transition-delay: 0.08s;
-}
-
-.product-fan {
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.product-card-tilt {
-  transform: rotateY(-9deg) rotateX(4deg);
-  transform-style: preserve-3d;
-  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.product-card-tilt:hover {
-  transform: rotateY(0deg) rotateX(0deg) translateY(-8px);
 }
 
 .rn-load {
@@ -579,8 +576,6 @@ body {
   .faq-panel,
   .faq-answer,
   .faq-mark,
-  .product-fan,
-  .product-card-tilt,
   .listen-ring,
   .rn-load-card,
   .rn-load-line > span {
@@ -600,9 +595,7 @@ body {
     transform: rotate(22deg);
   }
 
-  .card-stage.is-lifting,
-  .product-card-tilt,
-  .product-card-tilt:hover {
+  .card-stage.is-lifting {
     transform: none;
   }
 }

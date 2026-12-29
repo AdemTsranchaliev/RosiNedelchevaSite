@@ -21,7 +21,7 @@ export async function subscribeToNewsletter(email: string) {
 export function NewsletterResult({ email, sent }: { email: string; sent: boolean }) {
   if (!sent) {
     return (
-      <p className="mt-3 break-words text-sm font-light leading-relaxed text-ink-soft">
+      <p className="mt-3 break-words text-[15px] leading-relaxed text-ink">
         Записахме <span className="font-medium text-ink">{email}</span>, но писмото с кода не успя да тръгне. Пишете ни на{" "}
         <a href={site.emailHref} className="underline underline-offset-2 transition hover:text-ink">
           {site.email}
@@ -32,7 +32,7 @@ export function NewsletterResult({ email, sent }: { email: string; sent: boolean
   }
 
   return (
-    <div className="mt-3 break-words text-sm font-light leading-relaxed text-ink-soft">
+    <div className="mt-3 break-words text-[15px] leading-relaxed text-ink">
       <p>
         Изпратихме код за 15% отстъпка на <span className="font-medium text-ink">{email}</span>.
       </p>
@@ -115,7 +115,7 @@ export function NewsletterForm() {
               </button>
             </div>
             {note ? (
-              <p className="mt-3 text-sm font-light text-ink" role="alert">
+              <p className="mt-3 text-[15px] text-ink" role="alert">
                 {note}
               </p>
             ) : (

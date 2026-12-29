@@ -79,14 +79,14 @@ export function CookieConsent() {
       role="dialog"
       aria-labelledby="cookie-title"
       aria-describedby="cookie-text"
-      className={`cookie-card fixed inset-x-0 z-[55] border-t border-line bg-paper shadow-[0_-16px_40px_-28px_rgba(78,69,62,0.5)] sm:inset-x-auto sm:right-6 sm:border sm:shadow-[0_22px_50px_-24px_rgba(78,69,62,0.55)] ${
+      className={`cookie-card fixed inset-x-0 overflow-hidden z-[55] rounded-t-3xl border-t border-line bg-paper shadow-[0_-16px_40px_-28px_rgba(78,69,62,0.5)] sm:inset-x-auto sm:right-6 sm:rounded-3xl sm:border sm:shadow-[0_22px_50px_-24px_rgba(78,69,62,0.55)] ${
         view === "settings" ? "sm:w-[34rem]" : "sm:w-[24rem]"
       } bottom-0 pb-[env(safe-area-inset-bottom,0px)] sm:bottom-6 sm:pb-0`}
     >
       {view === "choice" ? (
         <div className="px-4 pt-4 pb-4 sm:p-5">
           <div className="flex items-start justify-between gap-3">
-            <p id="cookie-title" className="pt-1 text-[11px] font-medium uppercase tracking-[0.2em] text-accent">
+            <p id="cookie-title" className="pt-1 font-display text-2xl font-medium leading-tight tracking-tight">
               Бисквитки
             </p>
             <button
@@ -98,7 +98,7 @@ export function CookieConsent() {
               <CloseIcon />
             </button>
           </div>
-          <p id="cookie-text" className="mt-2 text-sm font-light leading-relaxed text-ink-soft sm:mt-3">
+          <p id="cookie-text" className="mt-2 text-[15px] leading-relaxed sm:mt-2">
             Количката и входът работят и без тях. Със съгласие включваме статистика и измерване на реклами във Facebook и Instagram.{" "}
             <Link href="/biskvitki" className="text-ink underline decoration-accent/60 underline-offset-4">
               Политика
@@ -108,14 +108,14 @@ export function CookieConsent() {
             <button
               type="button"
               onClick={() => choose({ analytics: false, marketing: false })}
-              className="inline-flex h-11 items-center justify-center border border-line text-[11px] font-medium uppercase tracking-[0.14em] text-ink transition hover:border-ink"
+              className="inline-flex h-12 items-center justify-center rounded-full border border-ink/40 text-[15px] font-semibold text-ink transition hover:border-ink"
             >
               Отхвърли
             </button>
             <button
               type="button"
               onClick={() => choose({ analytics: true, marketing: true })}
-              className="inline-flex h-11 items-center justify-center bg-clay text-[11px] font-medium uppercase tracking-[0.14em] text-paper transition hover:bg-ink"
+              className="inline-flex h-12 items-center justify-center rounded-full bg-clay text-[15px] font-semibold text-paper transition hover:bg-ink"
             >
               Приеми
             </button>
@@ -123,7 +123,7 @@ export function CookieConsent() {
           <button
             type="button"
             onClick={openSettings}
-            className="mt-1 flex h-11 w-full items-center justify-center text-[11px] uppercase tracking-[0.16em] text-mute transition hover:text-ink sm:mt-3 sm:h-9"
+            className="mt-1 flex h-11 w-full items-center justify-center text-[15px] text-ink-soft underline decoration-ink/30 underline-offset-4 transition hover:text-ink sm:mt-3 sm:h-9"
           >
             Настройки
           </button>
@@ -134,7 +134,7 @@ export function CookieConsent() {
             <button
               type="button"
               onClick={() => setView("choice")}
-              className="inline-flex h-11 items-center text-[11px] uppercase tracking-[0.16em] text-mute transition hover:text-ink"
+              className="inline-flex h-11 items-center text-[15px] text-ink-soft underline decoration-ink/30 underline-offset-4 transition hover:text-ink"
             >
               Назад
             </button>
@@ -147,7 +147,7 @@ export function CookieConsent() {
               <CloseIcon />
             </button>
           </div>
-          <p id="cookie-title" className="mt-4 text-[11px] font-medium uppercase tracking-[0.2em] text-accent">
+          <p id="cookie-title" className="mt-2 font-display text-2xl font-medium leading-tight tracking-tight">
             Настройки
           </p>
           <div id="cookie-text" className="mt-3">

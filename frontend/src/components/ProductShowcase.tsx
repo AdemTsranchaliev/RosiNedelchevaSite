@@ -3,45 +3,26 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { FreeBoxNowNote } from "@/components/FreeBoxNowNote";
-import { ProductBuyPanel } from "@/components/ProductBuyPanel";
-import { onConsentChange, readTrackingConsent } from "@/lib/consent";
-import { useCatalog } from "@/lib/catalog";
+import { HomePrice } from "@/components/HomePrice";
+import { IconBag, IconTurn } from "@/components/Icons";
+import { ProductOrderPanel } from "@/components/ProductBuyPanel";
+import { ProductGallery } from "@/components/ProductGallery";
 import { SalePrice } from "@/components/SalePrice";
-import { product, sections } from "@/lib/content";
+import { useCatalog } from "@/lib/catalog";
+import { onConsentChange, readTrackingConsent } from "@/lib/consent";
+import { howToUseTips, product, sections } from "@/lib/content";
+import { deckCards } from "@/lib/deck";
 import { saleAmount, useOffers } from "@/lib/offers";
 import { trackViewItem } from "@/lib/tracking";
 import { useCart } from "./CartProvider";
 
-const fan = [
-  { left: "1%", rotate: -14, lift: 0, z: 1 },
-  { left: "15.5%", rotate: -8, lift: 16, z: 2 },
-  { left: "30%", rotate: -2.5, lift: 28, z: 3 },
-  { left: "44.5%", rotate: 2.5, lift: 28, z: 4 },
-  { left: "59%", rotate: 8, lift: 16, z: 5 },
-  { left: "73.5%", rotate: 14, lift: 0, z: 6 },
-];
-
-function sampleOf(section: (typeof sections)[number]) {
-  return "sample" in section ? section.sample : undefined;
-}
-
-function cautionOf(section: (typeof sections)[number]) {
-  return "caution" in section ? section.caution : undefined;
-}
-
+/** Top of the product page: photos on one side, everything needed to order on the other. */
 export function ProductShowcase() {
-  const [active, setActive] = useState(0);
-  const [hover, setHover] = useState<number | null>(null);
-  const [reduceMotion, setReduceMotion] = useState(false);
   const viewed = useRef<"open" | "partial" | "done">("open");
   const catalog = useCatalog();
   const offers = useOffers();
   const offer = offers?.offer ?? null;
   const price = offer ? saleAmount(catalog.price, offer.percent) : catalog.price;
-  const shown = sections[hover ?? active];
-  const current = sections[active];
-  const sample = sampleOf(current);
-  const caution = cautionOf(current);
 
   useEffect(() => {
     const send = () => {
@@ -84,220 +65,181 @@ export function ProductShowcase() {
     }
   }, [catalog.ready, offers, price]);
 
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const apply = () => setReduceMotion(media.matches);
-    apply();
-    media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
-  }, []);
-
-  const openSection = (index: number) => {
-    setActive(index);
-    document.getElementById("vatre")?.scrollIntoView({
-      behavior: reduceMotion ? "auto" : "smooth",
-      block: "start",
-    });
-  };
-
   return (
     <>
-      <section id="porachai" className="scroll-mt-20 bg-paper pt-16 md:pt-[4.25rem]">
-        <div className="grid lg:min-h-[calc(100svh-4.25rem)] lg:grid-cols-2">
-          <div className="flex min-w-0 items-center bg-[#e0cdb4] lg:min-h-full">
-            <div className="w-full min-w-0 py-8 sm:py-10">
-              <div className="relative h-64 w-full sm:h-80 lg:h-[22rem]">
-                <Image
-                  src={product.imageBox}
-                  alt="Росица Неделчева с терапевтичните карти"
-                  fill
-                  priority
-                  className="object-cover object-[center_42%]"
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                />
-              </div>
-
-              <div className="relative z-10 mx-auto -mt-20 hidden h-[15.5rem] w-[94%] max-w-2xl md:block lg:-mt-24 lg:h-[16.5rem]">
-                {sections.map((section, index) => {
-                  const pose = fan[index];
-                  const hot = (hover ?? active) === index;
-                  const lift = reduceMotion ? pose.lift : hot ? pose.lift + 18 : pose.lift;
-                  const rotate = hot && !reduceMotion ? 0 : pose.rotate;
-                  return (
-                    <button
-                      key={section.id}
-                      type="button"
-                      className="product-fan absolute bottom-1 w-[18%] origin-bottom focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
-                      style={{
-                        left: pose.left,
-                        zIndex: hot ? 30 : pose.z,
-                        transform: `translateY(${-lift}px) rotate(${rotate}deg) scale(${hot && !reduceMotion ? 1.05 : 1})`,
-                      }}
-                      aria-label={`Раздел ${section.id}: ${section.name}`}
-                      aria-pressed={active === index}
-                      onMouseEnter={() => setHover(index)}
-                      onMouseLeave={() => setHover(null)}
-                      onFocus={() => setHover(index)}
-                      onBlur={() => setHover(null)}
-                      onClick={() => openSection(index)}
-                    >
-                      <span
-                        className={`relative block aspect-[2/3] overflow-hidden rounded-[0.8rem] bg-paper shadow-[0_18px_30px_-16px_rgba(42,36,32,0.75)] ${
-                          active === index ? "ring-2 ring-ink" : "ring-1 ring-black/10"
-                        }`}
-                      >
-                        <Image src={section.cover} alt="" fill className="object-cover" sizes="160px" />
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="relative z-10 -mt-6 flex w-full min-w-0 snap-x gap-3 overflow-x-auto px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] md:hidden [&::-webkit-scrollbar]:hidden">
-                {sections.map((section, index) => (
-                  <button
-                    key={section.id}
-                    type="button"
-                    onClick={() => openSection(index)}
-                    aria-label={`Раздел ${section.id}: ${section.name}`}
-                    aria-pressed={active === index}
-                    className={`w-[6.6rem] shrink-0 snap-start overflow-hidden rounded-[0.7rem] bg-paper shadow-[0_14px_28px_-16px_rgba(42,36,32,0.7)] ${
-                      active === index ? "ring-2 ring-ink" : "ring-1 ring-black/10"
-                    }`}
-                  >
-                    <span className="relative block aspect-[2/3]">
-                      <Image src={section.cover} alt="" fill className="object-cover" sizes="110px" />
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              <p className="px-6 pt-4 text-center font-display text-2xl leading-tight tracking-tight text-ink">
-                {shown.name}
-              </p>
-            </div>
+      <section id="porachai" className="scroll-mt-20 px-3 pt-[4.75rem] md:px-8 md:pt-28">
+        <div className="mx-auto grid max-w-7xl items-start gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-center lg:gap-14">
+          <div className="min-w-0">
+            <ProductGallery lead />
           </div>
-
-          <div className="flex min-w-0 items-center px-5 py-12 sm:px-12 lg:px-14 lg:py-16 xl:px-20">
-            <ProductBuyPanel showPrice canAdd editorial titleLevel="h1" />
+          <div className="min-w-0 px-2 sm:px-0">
+            <ProductOrderPanel />
           </div>
         </div>
       </section>
-
-      <section className="bg-card-gold" aria-label="Какво съдържа комплектът">
-        <dl className="mx-auto grid max-w-6xl grid-cols-2 gap-y-8 px-5 py-12 sm:grid-cols-4 md:px-8 md:py-14">
-          {product.specs.map((spec) => (
-            <div key={spec.detail} className="border-l border-ink/15 pl-5">
-              <dt className="font-display text-5xl leading-none tracking-tight md:text-6xl">{spec.lead}</dt>
-              <dd className="mt-3 text-sm font-light text-ink-soft">{spec.detail}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <section id="vatre" className="scroll-mt-24 bg-[#2a2420] px-5 py-16 text-[#f6f1e8] md:px-8 md:py-24">
-        <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[minmax(0,0.86fr)_minmax(0,1.14fr)] lg:gap-16">
-          <div className="relative mx-auto w-full max-w-md" style={{ perspective: "1400px" }}>
-            <div
-              className={`pointer-events-none absolute top-10 -right-2 hidden w-[54%] rotate-[7deg] transition-opacity duration-500 sm:block ${
-                sample ? "opacity-100" : "opacity-0"
-              }`}
-              aria-hidden
-            >
-              {sections.map((section) => {
-                const src = sampleOf(section);
-                if (!src) return null;
-                return (
-                  <div
-                    key={section.id}
-                    className={`relative aspect-[2/3] overflow-hidden rounded-[1rem] shadow-[0_30px_50px_-28px_rgba(0,0,0,0.85)] ${
-                      section.id === current.id ? "block" : "hidden"
-                    }`}
-                  >
-                    <Image src={src} alt="" fill className="object-cover" sizes="220px" />
-                  </div>
-                );
-              })}
-            </div>
-
-            <div
-              className={`product-card-tilt relative aspect-[2/3] overflow-hidden rounded-[1.15rem] shadow-[0_40px_70px_-32px_rgba(0,0,0,0.8)] ring-1 ring-white/10 ${
-                sample ? "w-[78%]" : "mx-auto w-[86%]"
-              }`}
-            >
-              {sections.map((section, index) => (
-                <Image
-                  key={section.id}
-                  src={section.cover}
-                  alt={index === active ? section.name : ""}
-                  fill
-                  className={`object-cover transition-opacity duration-500 ${
-                    index === active ? "opacity-100" : "opacity-0"
-                  }`}
-                  sizes="(max-width: 1024px) 70vw, 320px"
-                />
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <p className="text-[11px] font-medium uppercase tracking-[0.28em] text-[#e6d9b4]">В кутията</p>
-            <h2 className="mt-3 font-display text-4xl tracking-tight md:text-6xl">Шест раздела</h2>
-            <div key={current.id} className="animate-fade">
-              <p className="mt-6 font-display text-[2rem] leading-tight tracking-tight md:text-4xl">{current.name}</p>
-              <p className="mt-4 max-w-xl text-[15px] font-light leading-relaxed text-[#f6f1e8]/78">{current.guide}</p>
-              {caution ? (
-                <p className="mt-5 max-w-xl border-l border-[#e6d9b4]/70 pl-4 text-sm font-light leading-relaxed text-[#e6d9b4]">
-                  {caution}
-                </p>
-              ) : null}
-            </div>
-          </div>
-        </div>
-
-        <div className="mx-auto mt-14 grid max-w-6xl grid-cols-3 gap-2.5 sm:grid-cols-6 sm:gap-3" role="tablist" aria-label="Раздели">
-          {sections.map((section, index) => (
-            <button
-              key={section.id}
-              type="button"
-              role="tab"
-              aria-selected={index === active}
-              onClick={() => setActive(index)}
-              className={`relative aspect-[2/3] overflow-hidden rounded-[0.75rem] transition duration-300 ${
-                index === active
-                  ? "-translate-y-1 ring-2 ring-[#e6d9b4] ring-offset-2 ring-offset-[#2a2420]"
-                  : "opacity-65 hover:-translate-y-1 hover:opacity-100"
-              }`}
-            >
-              <Image src={section.cover} alt={section.name} fill className="object-cover" sizes="140px" />
-            </button>
-          ))}
-        </div>
-      </section>
-
       <StickyBuy />
     </>
   );
 }
 
+/** The six sections. Picking a cover shows what it is for and turns over a card from it. */
+export function SectionBrowser() {
+  const [active, setActive] = useState(0);
+  const [cardIndex, setCardIndex] = useState(0);
+  const current = sections[active];
+  const caution = "caution" in current ? current.caution : undefined;
+  const when = howToUseTips.find((tip) => tip.ids.includes(current.id))?.when;
+  const cards = deckCards.filter((item) => item.sectionId === current.id);
+  const card = cards[cardIndex];
+
+  function choose(index: number) {
+    setActive(index);
+    setCardIndex(0);
+  }
+
+  return (
+    <section id="vatre" className="mt-14 scroll-mt-28 px-3 md:mt-24 md:px-8">
+      <div
+        className="mx-auto max-w-7xl rounded-3xl py-8 transition-colors duration-500 sm:rounded-[2rem] md:py-12"
+        style={{ backgroundColor: current.color }}
+      >
+        <div className="px-5 sm:px-8 lg:px-12">
+          <h2 className="font-display text-4xl font-medium leading-tight tracking-tight md:text-5xl">
+            Избери раздел, обърни карта
+          </h2>
+          <p className="mt-2 text-[17px] leading-relaxed">Шест раздела, всеки за различен момент.</p>
+        </div>
+
+        <div className="mt-6 grid gap-7 md:mt-9 md:grid-cols-[17rem_minmax(0,1fr)] md:gap-x-10 md:px-8 lg:px-12 xl:grid-cols-[minmax(0,23rem)_17rem_minmax(0,1fr)] xl:items-center xl:gap-x-12">
+          {/* One swipeable row on a phone, so the card below stays in view. */}
+          <div
+            className="flex snap-x scroll-px-5 gap-2.5 overflow-x-auto px-5 pt-1 pb-6 -mb-4 [scrollbar-width:none] sm:px-8 md:col-span-2 md:grid md:grid-cols-6 md:mb-0 md:overflow-visible md:p-0 lg:gap-4 xl:col-span-1 xl:grid-cols-3 [&::-webkit-scrollbar]:hidden"
+            role="group"
+            aria-label="Раздели"
+          >
+            {sections.map((section, index) => (
+              <button
+                key={section.id}
+                type="button"
+                aria-pressed={index === active}
+                aria-label={`Раздел ${section.id}: ${section.name}`}
+                onClick={(event) => {
+                  choose(index);
+                  event.currentTarget.scrollIntoView({ block: "nearest", inline: "center" });
+                }}
+                className={`relative aspect-[948/1400] w-[5.75rem] shrink-0 snap-start overflow-hidden rounded-xl transition duration-300 motion-reduce:transition-none md:w-auto ${
+                  index === active
+                    ? "ring-[3px] ring-clay"
+                    : "shadow-[0_12px_22px_-14px_rgba(30,22,16,0.7)] hover:-translate-y-1"
+                }`}
+              >
+                <Image src={section.cover} alt="" fill className="object-cover" sizes="180px" />
+              </button>
+            ))}
+          </div>
+
+          <div className="mx-auto w-full max-w-[16rem] md:max-w-none">
+            <div className="perspective-card aspect-[948/1400]">
+              {/* A new key replays the turn, so every card opens from its cover. */}
+              <div key={card.id} className="card-flip card-opens h-full w-full">
+                <div className="card-face card-front">
+                  <Image src={current.cover} alt="" fill className="object-cover" sizes="272px" />
+                </div>
+                <div className="card-face card-back">
+                  <Image
+                    src={card.backImage}
+                    alt={`${card.prompt} ${card.insight} ${card.invitation}`}
+                    fill
+                    className="object-cover"
+                    sizes="272px"
+                  />
+                </div>
+              </div>
+            </div>
+            {cards.length > 1 ? (
+              <button
+                type="button"
+                onClick={() => setCardIndex((cardIndex + 1) % cards.length)}
+                className="mt-4 flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-clay text-[15px] font-semibold text-paper transition duration-300 hover:bg-ink"
+              >
+                <IconTurn className="h-5 w-5" />
+                Друга карта
+              </button>
+            ) : null}
+          </div>
+
+          <div key={current.id} className="animate-fade px-5 sm:px-8 md:self-center md:px-0" aria-live="polite">
+            {when ? <p className="text-[15px] font-semibold">{when}</p> : null}
+            <h3 className="mt-1.5 font-display text-[1.75rem] font-medium leading-tight tracking-tight lg:text-[2rem]">
+              {current.name}
+            </h3>
+            <p className="mt-3 text-base leading-relaxed">{current.summary}</p>
+            {caution ? (
+              <p className="mt-4 border-t border-ink/25 pt-4 text-[15px] leading-relaxed">
+                <span className="font-semibold">Важно: </span>
+                {caution}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Closing invitation to order, for those who read to the end. */
+export function ClosingBuy() {
+  const { addItem } = useCart();
+
+  return (
+    <section id="kupi-krai" className="mt-4 px-3 pb-11 text-paper md:mt-6 md:px-8 md:pb-24">
+      <div className="mx-auto flex max-w-7xl flex-col gap-7 rounded-3xl bg-clay px-5 py-9 sm:rounded-[2rem] sm:px-8 md:flex-row md:items-center md:justify-between md:py-14 lg:px-14">
+        <div>
+          <h2 className="font-display text-4xl font-medium leading-tight tracking-tight md:text-5xl">{product.title}</h2>
+          <div className="mt-5">
+            <HomePrice onDark />
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => addItem(1)}
+          className="flex h-14 w-full shrink-0 items-center justify-center gap-2.5 rounded-full bg-paper px-10 text-[15px] font-semibold text-ink transition duration-300 hover:bg-card-gold md:w-auto"
+        >
+          <IconBag className="h-6 w-6" />
+          Добави в количката
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Keeps the order button at hand on small screens while neither of the page's own buttons is in reach. */
 function StickyBuy() {
   const { addItem } = useCart();
   const catalog = useCatalog();
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    const node = document.getElementById("porachai");
-    if (!node) return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(!entry.isIntersecting), {
-      threshold: 0.18,
+    const top = document.getElementById("kupi");
+    const end = document.getElementById("kupi-krai");
+    if (!top || !end) return;
+    let topSeen = true;
+    let endReached = false;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === top) topSeen = entry.isIntersecting;
+        else endReached = entry.isIntersecting || entry.boundingClientRect.top < 0;
+      }
+      setVisible(!topSeen && !endReached);
     });
-    observer.observe(node);
+    observer.observe(top);
+    observer.observe(end);
     return () => observer.disconnect();
   }, []);
 
   return (
     <div
-      className={`fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur-md transition duration-300 lg:hidden ${
+      className={`fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] backdrop-blur-md transition duration-300 lg:hidden ${
         visible ? "translate-y-0" : "pointer-events-none translate-y-full"
       }`}
       aria-hidden={!visible}
@@ -305,7 +247,7 @@ function StickyBuy() {
     >
       <div className="mx-auto flex max-w-lg items-center justify-between gap-4">
         <div>
-          <SalePrice price={catalog.price} className="font-display text-2xl leading-none tracking-tight" />
+          <SalePrice price={catalog.price} className="font-display text-2xl font-medium leading-none tracking-tight" />
           <div className="mt-1">
             <FreeBoxNowNote compact />
           </div>
@@ -313,8 +255,9 @@ function StickyBuy() {
         <button
           type="button"
           onClick={() => addItem(1)}
-          className="h-11 bg-clay px-5 text-[11px] font-medium uppercase tracking-[0.16em] text-paper transition hover:bg-ink"
+          className="flex h-12 shrink-0 items-center gap-2 rounded-full bg-clay px-6 text-[15px] font-semibold text-paper transition hover:bg-ink"
         >
+          <IconBag className="h-5 w-5" />
           Добави
         </button>
       </div>

@@ -49,11 +49,11 @@ export function CookiePreferences({ compact = false }: { compact?: boolean }) {
   return (
     <div>
       {!compact ? (
-        <p className="text-[15px] font-light leading-relaxed text-ink-soft">
+        <p className="text-[15px] leading-relaxed text-ink-soft">
           Необходимите записи са винаги включени. Аналитичните и рекламните тръгват само ако ги разрешите. Можете да промените избора по всяко време.
         </p>
       ) : (
-        <p className="text-sm font-light leading-relaxed text-ink-soft">
+        <p className="text-sm leading-relaxed text-ink-soft">
           Необходимите са винаги включени. Останалите тръгват само ако ги разрешите.
         </p>
       )}
@@ -80,14 +80,14 @@ export function CookiePreferences({ compact = false }: { compact?: boolean }) {
         <button
           type="button"
           onClick={() => save({ analytics: false, marketing: false })}
-          className="inline-flex h-11 items-center justify-center border border-line px-3 text-center text-[11px] font-medium uppercase tracking-[0.14em] text-ink transition hover:border-ink"
+          className="inline-flex h-12 items-center justify-center rounded-full border border-ink/40 px-3 text-center text-sm font-semibold leading-tight text-ink transition hover:border-ink"
         >
           Само необходимите
         </button>
         <button
           type="button"
           onClick={() => save({ analytics: true, marketing: true })}
-          className="inline-flex h-11 items-center justify-center border border-line px-3 text-center text-[11px] font-medium uppercase tracking-[0.14em] text-ink transition hover:border-ink"
+          className="inline-flex h-12 items-center justify-center rounded-full border border-ink/40 px-3 text-center text-sm font-semibold leading-tight text-ink transition hover:border-ink"
         >
           Приеми всички
         </button>
@@ -95,11 +95,11 @@ export function CookiePreferences({ compact = false }: { compact?: boolean }) {
       <button
         type="button"
         onClick={() => save({ analytics, marketing })}
-        className="mt-2 inline-flex h-11 w-full items-center justify-center bg-clay text-[11px] font-medium uppercase tracking-[0.14em] text-paper transition hover:bg-ink"
+        className="mt-2 inline-flex h-12 w-full items-center justify-center rounded-full bg-clay text-[15px] font-semibold text-paper transition hover:bg-ink"
       >
         Запази избора
       </button>
-      {note ? <p className="mt-3 text-sm font-light text-ink">{note}</p> : null}
+      {note ? <p className="mt-3 text-sm text-ink">{note}</p> : null}
     </div>
   );
 }
@@ -118,7 +118,7 @@ function CategoryCard({
   const locked = Boolean(category.locked);
 
   return (
-    <section className="border border-line">
+    <section className="overflow-hidden rounded-2xl border border-line">
       <button
         type="button"
         role="switch"
@@ -128,8 +128,8 @@ function CategoryCard({
         className="flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left disabled:cursor-default"
       >
         <span>
-          <span className="block text-[13px] text-ink">{category.label}</span>
-          <span className={`mt-1 block font-light text-mute ${compact ? "text-xs leading-relaxed" : "text-[13px] leading-relaxed"}`}>
+          <span className="block text-[15px] font-semibold text-ink">{category.label}</span>
+          <span className="mt-1 block text-sm leading-relaxed text-ink-soft">
             {category.summary}
           </span>
         </span>
@@ -140,9 +140,9 @@ function CategoryCard({
       <ul className="divide-y divide-line border-t border-line">
         {category.items.map((item) => (
           <li key={item.name} className={compact ? "px-4 py-3" : "px-4 py-3.5"}>
-            <p className="text-[13px] text-ink">{item.name}</p>
-            <p className="mt-1 text-xs font-light leading-relaxed text-ink-soft">{item.purpose}</p>
-            <p className="mt-1.5 text-[11px] font-light leading-relaxed text-mute">
+            <p className="text-sm font-medium text-ink">{item.name}</p>
+            <p className="mt-1 text-sm leading-relaxed text-ink-soft">{item.purpose}</p>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">
               {item.who} · {item.duration}
             </p>
           </li>

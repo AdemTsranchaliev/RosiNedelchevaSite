@@ -142,7 +142,7 @@ export default function HomePage() {
         <div className="mx-auto max-w-6xl">
           <div className="grid items-center gap-8 md:grid-cols-[minmax(0,1.12fr)_minmax(17.5rem,22rem)] md:gap-10 lg:gap-16">
             <ProductGallery />
-            <ProductBuyPanel showPrice />
+            <ProductBuyPanel />
           </div>
           <div className="mt-11 md:mt-20">
             <h2 className="font-display text-3xl font-medium tracking-tight md:text-4xl">За кого са картите</h2>

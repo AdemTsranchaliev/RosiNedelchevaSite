@@ -3,137 +3,143 @@
 import Link from "next/link";
 import { useState } from "react";
 import { FreeBoxNowNote } from "@/components/FreeBoxNowNote";
-import { IconFlower, IconHandsHeart, IconLeaf, IconSun, IconTruck } from "@/components/Icons";
+import { IconBag, IconCards, IconFlower, IconHeadphones, IconLeaf, IconSections, IconSun, IconTruck } from "@/components/Icons";
 import { ReviewSummaryLine } from "@/components/ProductReviews";
 import { SalePrice } from "@/components/SalePrice";
 import { useCatalog } from "@/lib/catalog";
 import { product } from "@/lib/content";
 import { useCart } from "./CartProvider";
 
-const points = [
+const boxContents = [
   { icon: IconSun, text: product.highlights[0] },
   { icon: IconLeaf, text: product.highlights[1] },
-  { icon: IconFlower, text: product.highlights[2] },
-  { icon: IconHandsHeart, text: product.highlights[3] },
-];
-
-const boxContents = [
-  points[0],
-  points[1],
   { icon: IconFlower, text: "Аудиозапис с водени практики, достъпен с QR код" },
 ];
 
-export function ProductBuyPanel({
-  showPrice = false,
-  titleLevel = "h2",
-  canAdd = false,
-  editorial = false,
-}: {
-  showPrice?: boolean;
-  titleLevel?: "h1" | "h2";
-  canAdd?: boolean;
-  editorial?: boolean;
-}) {
-  const [quantity, setQuantity] = useState(1);
-  const { addItem } = useCart();
-  const catalog = useCatalog();
-  const Title = titleLevel;
+const facts = [
+  { icon: IconCards, lead: "100", detail: "карти" },
+  { icon: IconSections, lead: "6", detail: "раздела" },
+  { icon: IconHeadphones, lead: "Аудио", detail: "практики с QR код" },
+];
 
-  const list = (
-    <ul className={canAdd ? "mt-7 space-y-4" : "mt-5 space-y-3"}>
-      {(canAdd ? points : boxContents).map(({ icon: Icon, text }) => (
+const primaryButton =
+  "flex h-14 w-full items-center justify-center rounded-full bg-clay px-8 text-[15px] font-semibold text-paper transition duration-300 hover:bg-ink";
+
+function BoxContents({ className }: { className: string }) {
+  return (
+    <ul className={`space-y-3 ${className}`}>
+      {boxContents.map(({ icon: Icon, text }) => (
         <li key={text} className="flex items-center gap-3">
           <Icon className="h-11 w-11 shrink-0 text-ink" />
-          <span className={`leading-snug text-ink ${canAdd ? "text-sm font-light" : "text-base"}`}>{text}</span>
+          <span className="text-base leading-snug text-ink">{text}</span>
         </li>
       ))}
     </ul>
   );
+}
+
+function ShippingNote() {
+  return (
+    <p className="mt-4 flex items-start gap-3 text-[15px] leading-relaxed text-ink">
+      <IconTruck className="mt-0.5 h-5 w-5 shrink-0" />
+      <span>{product.shippingNote}</span>
+    </p>
+  );
+}
+
+/** What is in the box, with a link to the product page. */
+export function ProductBuyPanel() {
+  const catalog = useCatalog();
 
   return (
-    <div className={editorial ? "w-full max-w-lg" : canAdd ? "max-w-md" : "w-full"}>
-      {canAdd ? (
-        <p className={`text-[11px] font-medium uppercase tracking-[0.24em] ${editorial ? "text-accent" : "text-mute"}`}>
-          {editorial ? "Терапевтични карти" : "Поръчка"}
-        </p>
-      ) : null}
-      <Title
-        className={`font-display tracking-tight text-ink ${canAdd ? "mt-3" : "font-medium"} ${
-          editorial
-            ? "text-[2.65rem] leading-[0.96] sm:text-5xl lg:text-[3.4rem]"
-            : canAdd
-              ? "text-3xl leading-[1.05] sm:text-4xl"
-              : "text-[2rem] leading-[1.05] sm:text-[2.35rem]"
-        }`}
-      >
-        {canAdd ? product.title : "Какво има в кутията"}
-      </Title>
-      {editorial ? (
-        <p className="mt-4 max-w-md text-[15px] font-light leading-relaxed text-ink-soft">
-          {product.subtitle}
-        </p>
-      ) : null}
-      {canAdd ? null : list}
-      {showPrice ? (
-        <div className={canAdd ? "mt-5" : "mt-6"}>
-          <SalePrice
-            price={catalog.price}
-            className={`font-display leading-none tracking-tight ${editorial ? "text-5xl" : "text-[2.75rem]"}`}
-          />
-          <div className="mt-3">
-            <FreeBoxNowNote />
-          </div>
-          {canAdd ? <ReviewSummaryLine /> : null}
-        </div>
-      ) : null}
-      {canAdd ? list : null}
+    <div className="w-full">
+      <h2 className="font-display text-[2rem] font-medium leading-[1.05] tracking-tight text-ink sm:text-[2.35rem]">
+        Какво има в кутията
+      </h2>
+      <BoxContents className="mt-5" />
+      <SalePrice
+        price={catalog.price}
+        className="mt-6 font-display text-[2.75rem] leading-none tracking-tight"
+      />
+      <div className="mt-3">
+        <FreeBoxNowNote />
+      </div>
+      <Link href="/karti" className={`mt-6 ${primaryButton}`}>
+        Поръчай
+      </Link>
+      <ShippingNote />
+    </div>
+  );
+}
 
-      {canAdd ? (
-        <div className="mt-8 flex flex-col gap-3 border-t border-line pt-6 min-[420px]:flex-row min-[420px]:items-stretch">
-          <div className="flex w-fit items-center border border-ink/20 bg-paper/40">
-            <button
-              type="button"
-              className="h-12 w-11 text-lg text-ink/70 transition hover:text-ink"
-              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-              aria-label="Намали"
-            >
-              −
-            </button>
-            <span className="w-8 text-center text-sm tabular-nums">{quantity}</span>
-            <button
-              type="button"
-              className="h-12 w-11 text-lg text-ink/70 transition hover:text-ink"
-              onClick={() => setQuantity((q) => q + 1)}
-              aria-label="Увеличи"
-            >
-              +
-            </button>
-          </div>
+/** Title, price and the add-to-cart button of the product page. */
+export function ProductOrderPanel() {
+  const [quantity, setQuantity] = useState(1);
+  const { addItem } = useCart();
+  const catalog = useCatalog();
+  const stepButton =
+    "grid h-full w-12 place-items-center rounded-full text-xl text-ink transition hover:bg-paper-2 disabled:opacity-35 disabled:hover:bg-transparent";
+
+  return (
+    <div className="w-full">
+      <h1 className="font-display text-[2.5rem] font-medium leading-none tracking-tight text-ink sm:text-5xl lg:text-[3.4rem]">
+        {product.title}
+      </h1>
+      <p className="mt-3 text-[17px] leading-relaxed text-ink sm:mt-4">
+        <span className="font-semibold">Комплект от 100 терапевтични карти.</span> Теглиш карта, отговаряш на
+        въпроса и разбираш тревожността си по-добре.
+      </p>
+      <ReviewSummaryLine />
+
+      <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+        <SalePrice
+          price={catalog.price}
+          className="font-display text-[2.75rem] font-medium leading-none tracking-tight"
+        />
+        <FreeBoxNowNote />
+      </div>
+
+      <div id="kupi" className="mt-5 flex gap-3">
+        <div className="flex h-14 shrink-0 items-center rounded-full border border-ink/40" role="group" aria-label="Брой">
           <button
             type="button"
-            onClick={() => addItem(quantity)}
-            className="h-12 w-full bg-clay text-[11px] font-medium uppercase tracking-[0.14em] text-paper transition duration-300 hover:bg-ink min-[420px]:flex-1 min-[420px]:tracking-[0.16em] sm:tracking-[0.2em]"
+            className={stepButton}
+            disabled={quantity === 1}
+            onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+            aria-label="Намали броя"
           >
-            Добави в количката
+            −
+          </button>
+          <span className="w-6 text-center text-base font-semibold tabular-nums" aria-live="polite">
+            {quantity}
+          </span>
+          <button
+            type="button"
+            className={stepButton}
+            onClick={() => setQuantity((q) => q + 1)}
+            aria-label="Увеличи броя"
+          >
+            +
           </button>
         </div>
-      ) : (
-        <Link
-          href="/karti"
-          className="mt-6 flex h-14 w-full items-center justify-center rounded-full bg-clay px-8 text-[15px] font-semibold text-paper transition duration-300 hover:bg-ink"
-        >
-          Поръчай
-        </Link>
-      )}
+        <button type="button" onClick={() => addItem(quantity)} className={`${primaryButton} min-w-0 gap-2.5 !px-4`}>
+          <IconBag className="h-6 w-6 shrink-0" />
+          Добави в количката
+        </button>
+      </div>
+      <ShippingNote />
 
-      <p
-        className={`mt-4 flex items-start gap-3 leading-relaxed ${
-          canAdd ? "text-xs font-light text-ink-soft" : "text-[15px] text-ink"
-        }`}
-      >
-        <IconTruck className="mt-0.5 h-5 w-5 shrink-0 text-ink" />
-        <span>{product.shippingNote}</span>
-      </p>
+      <ul className="mt-6 grid grid-cols-3 gap-2.5 sm:gap-3" aria-label="Какво има в кутията">
+        {facts.map(({ icon: Icon, lead, detail }) => (
+          <li key={lead} className="rounded-2xl bg-paper-2 px-2 py-4 text-center">
+            <Icon className="mx-auto mb-2.5 h-8 w-8 text-accent" />
+            <span className="block font-display text-[1.75rem] font-medium leading-none tracking-tight [font-variant-numeric:lining-nums] sm:text-4xl">
+              {lead}
+            </span>
+            <span className="mt-2 block text-sm leading-tight sm:text-[15px]">{detail}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

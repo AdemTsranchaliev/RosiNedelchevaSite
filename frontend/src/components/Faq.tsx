@@ -4,12 +4,12 @@ import Image from "next/image";
 import { useState } from "react";
 import { faqs, siteImages } from "@/lib/content";
 
-export function Faq() {
+export function Faq({ wide = false }: { wide?: boolean }) {
   const [open, setOpen] = useState<number | null>(null);
 
   return (
     <section className="bg-paper px-5 py-11 text-ink md:px-8 md:py-24">
-      <div className="mx-auto grid max-w-6xl items-start gap-6 lg:grid-cols-[minmax(0,0.72fr)_minmax(0,1.28fr)] lg:gap-20">
+      <div className={`mx-auto grid items-start gap-6 lg:grid-cols-[minmax(0,0.72fr)_minmax(0,1.28fr)] lg:gap-20 ${wide ? "max-w-7xl" : "max-w-6xl"}`}>
         <div className="lg:sticky lg:top-28">
           <h2 className="font-display text-4xl font-medium tracking-tight md:text-5xl">Често задавани въпроси</h2>
           <p className="mt-4 max-w-xs text-[17px] leading-relaxed">
