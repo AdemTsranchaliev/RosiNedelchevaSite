@@ -5,6 +5,7 @@ import { useCatalog } from "@/lib/catalog";
 import { formatPrice } from "@/lib/content";
 import { api } from "@/lib/session";
 import { FilterSelect, matches, Pager, SearchBox, usePaged } from "./ListControls";
+import { BackLink, btn, card, ConfirmDialog, Empty, fieldLabel, input, listCard, Notice, PageHeader, Switch, Tabs, Toast } from "./ui";
 
 export type Promotion = {
   id: number;
@@ -68,9 +69,8 @@ const reportStatus: Record<string, string> = {
   returned: "Върната",
 };
 
-const card = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
-const field = "mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm";
-const button = "h-10 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white";
+const field = input;
+const button = btn.primary;
 
 function dayStamp(date: Date) {
   const year = date.getFullYear();
@@ -216,41 +216,25 @@ export function Reports({ orders: allOrders }: { orders: ShopOrder[] }) {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Отчети</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {period.length} поръчки в периода. Файлът е кратък отчет, готов за четене и печат.
-            {allOrders.some((order) => isTestOrder(order)) ? " Тестовите поръчки не влизат." : ""}
-          </p>
-        </div>
-        <button type="button" onClick={download} disabled={period.length === 0} className={`${button} disabled:opacity-50`}>
+      <PageHeader title="Отчети" hint="Избери период. Файлът е готов за четене и печат. Тестовите поръчки не влизат.">
+        <button type="button" onClick={download} disabled={period.length === 0} className={button}>
           Изтегли отчета
         </button>
-      </div>
+      </PageHeader>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        {presets.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => applyPreset(item.id)}
-            className={`h-9 rounded-lg px-3 text-sm ${preset === item.id ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}
-          >
-            {item.label}
-          </button>
-        ))}
-        <label className="ml-auto flex items-center gap-2 text-xs text-slate-500">
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        <Tabs label="Период" value={preset} onChange={applyPreset} options={presets} />
+        <label className="flex items-center gap-2 text-sm text-slate-500">
           От
-          <input type="date" value={from} onChange={(event) => { setPreset("custom"); setFrom(event.target.value); }} className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-900" />
+          <input type="date" value={from} onChange={(event) => { setPreset("custom"); setFrom(event.target.value); }} className="h-11 min-w-0 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 md:h-10" />
         </label>
-        <label className="flex items-center gap-2 text-xs text-slate-500">
+        <label className="flex items-center gap-2 text-sm text-slate-500">
           До
-          <input type="date" value={to} onChange={(event) => { setPreset("custom"); setTo(event.target.value); }} className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-900" />
+          <input type="date" value={to} onChange={(event) => { setPreset("custom"); setTo(event.target.value); }} className="h-11 min-w-0 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 md:h-10" />
         </label>
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Оборот" value={money(revenue)} />
         <Stat label="Поръчки" value={String(paid.length)} />
         <Stat label="Средна" value={money(average)} />
@@ -259,7 +243,7 @@ export function Reports({ orders: allOrders }: { orders: ShopOrder[] }) {
 
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         <article className={card}>
-          <h2 className="text-sm font-medium">По град</h2>
+          <h2 className="text-base font-semibold">По град</h2>
           {cityRows.length === 0 ? <p className="mt-3 text-sm text-slate-500">Няма оборот в периода.</p> : (
             <ul className="mt-4 space-y-3">
               {cityRows.map(([city, value]) => (
@@ -277,7 +261,7 @@ export function Reports({ orders: allOrders }: { orders: ShopOrder[] }) {
           )}
         </article>
         <article className={card}>
-          <h2 className="text-sm font-medium">По статус</h2>
+          <h2 className="text-base font-semibold">По статус</h2>
           {statuses.length === 0 ? <p className="mt-3 text-sm text-slate-500">Няма поръчки в периода.</p> : (
             <ul className="mt-4 space-y-2 text-sm">
               {statuses.map((item) => (
@@ -354,9 +338,9 @@ export function Reports({ orders: allOrders }: { orders: ShopOrder[] }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <article className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tracking-tight">{value}</p>
+    <article className={card}>
+      <p className="text-sm text-slate-500">{label}</p>
+      <p className="mt-1 text-xl font-semibold tabular-nums tracking-tight text-slate-950 sm:text-2xl">{value}</p>
     </article>
   );
 }
@@ -481,44 +465,39 @@ export function Promotions({
     const picked = scope === "all" ? products : products.filter((product) => (draft.productIds ?? []).includes(product.id));
     return (
       <div className="mx-auto max-w-2xl">
-        <button type="button" onClick={() => { setDraft(null); setScope("all"); }} className="text-sm text-[#1f6f73]">
-          ← Всички промоции
-        </button>
-        <h1 className="mt-3 text-2xl font-semibold tracking-tight">{draft.id ? "Редакция" : "Нова промоция"}</h1>
-        <form onSubmit={save} className="mt-5 space-y-4 rounded-2xl bg-white p-5 ring-1 ring-slate-200">
-          <label className="block text-xs text-slate-500">
+        <BackLink onClick={() => { setDraft(null); setScope("all"); }}>Всички промоции</BackLink>
+        <h1 className="mt-2 text-3xl">{draft.id ? "Редакция" : "Нова промоция"}</h1>
+        <form onSubmit={save} className={`mt-5 space-y-5 ${card}`}>
+          <label className={fieldLabel}>
             Име
             <input className={field} required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Есенна грижа" />
           </label>
-          <label className="block text-xs text-slate-500">
+          <label className={fieldLabel}>
             Описание
             <textarea className={field} rows={3} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} placeholder="Какво вижда клиентът" />
           </label>
           <div className="grid gap-3 sm:grid-cols-3">
-            <label className="block text-xs text-slate-500">
+            <label className={fieldLabel}>
               Отстъпка %
               <input className={field} type="number" min={1} max={90} required value={draft.percent} onChange={(event) => setDraft({ ...draft, percent: Number(event.target.value) })} />
             </label>
-            <label className="block text-xs text-slate-500">
+            <label className={fieldLabel}>
               Начало
               <input className={field} type="datetime-local" required value={localInput(draft.startsAt)} onChange={(event) => setDraft({ ...draft, startsAt: new Date(event.target.value).toISOString() })} />
             </label>
-            <label className="block text-xs text-slate-500">
+            <label className={fieldLabel}>
               Край
               <input className={field} type="datetime-local" required value={localInput(draft.endsAt)} onChange={(event) => setDraft({ ...draft, endsAt: new Date(event.target.value).toISOString() })} />
             </label>
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={draft.isActive} onChange={(event) => setDraft({ ...draft, isActive: event.target.checked })} />
-            Пусната
-          </label>
+          <Switch checked={draft.isActive} onChange={(isActive) => setDraft({ ...draft, isActive })} label="Промоцията е пусната" hint={draft.isActive ? "Работи в избрания период." : "Спряна. Клиентите не я виждат."} />
           <fieldset className="space-y-2">
-            <legend className="text-xs text-slate-500">Върху кои продукти</legend>
-            <label className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
+            <legend className="mb-2 text-sm font-medium text-slate-700">Върху кои продукти</legend>
+            <label className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-3 text-sm">
               <input type="radio" name="scope" checked={scope === "all"} onChange={() => { setScope("all"); setDraft({ ...draft, productIds: [] }); }} />
               Всички продукти
             </label>
-            <label className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
+            <label className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-3 text-sm">
               <input type="radio" name="scope" checked={scope === "picked"} onChange={() => setScope("picked")} />
               Избрани продукти
             </label>
@@ -563,8 +542,8 @@ export function Promotions({
               })
             )}
           </div>
-          {error ? <p className="text-sm text-rose-700">{error}</p> : null}
-          <SaveRow onCancel={() => setDraft(null)} />
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          <SaveRow busy={busy} onCancel={() => setDraft(null)} />
         </form>
       </div>
     );
@@ -572,20 +551,14 @@ export function Promotions({
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Промоции</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {live.length ? `${live.length} ${live.length === 1 ? "тече" : "текат"} в момента` : "Няма активна промоция в момента"}
-          </p>
-        </div>
+      <PageHeader title="Промоции" hint={live.length ? `${live.length} ${live.length === 1 ? "тече" : "текат"} в момента. Отстъпката се прилага сама.` : "В момента няма активна промоция."}>
         <button type="button" onClick={() => openDraft(blank())} className={button}>
           Нова промоция
         </button>
-      </div>
-      {error ? <p className="mt-3 text-sm text-rose-700">{error}</p> : null}
+      </PageHeader>
+      {error ? <Notice tone="error">{error}</Notice> : null}
       {ordered.length === 0 ? (
-        <p className="mt-6 rounded-2xl bg-white px-5 py-10 text-center text-sm text-slate-500 ring-1 ring-slate-200">Няма промоции.</p>
+        <Empty>Няма промоции.</Empty>
       ) : (
         <>
         <div className="mt-5 flex flex-wrap gap-2">
@@ -597,7 +570,7 @@ export function Promotions({
             options={[{ id: "all", label: "Всички" }, ...(Object.keys(promoPhaseLabel) as (keyof typeof promoPhaseLabel)[]).map((id) => ({ id, label: promoPhaseLabel[id] }))]}
           />
         </div>
-        {promoRows.length === 0 ? <p className="mt-4 text-sm text-slate-500">Няма промоции за този филтър.</p> : null}
+        {promoRows.length === 0 ? <Empty>Няма промоции за този филтър.</Empty> : null}
         <ul className="mt-3 space-y-3">
           {promoPaged.items.map((item) => {
             const phase = promoPhase(item);
@@ -607,7 +580,7 @@ export function Promotions({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-base font-medium text-slate-950">{item.name || "Без име"}</p>
-                      <span className={`rounded-md px-2 py-0.5 text-[11px] ${promoPhaseStyle[phase]}`}>{promoPhaseLabel[phase]}</span>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${promoPhaseStyle[phase]}`}>{promoPhaseLabel[phase]}</span>
                     </div>
                     {item.description ? <p className="mt-1 text-sm text-slate-600">{item.description}</p> : null}
                     <p className="mt-2 text-xs text-slate-500">{periodLabel(item)}</p>
@@ -615,9 +588,9 @@ export function Promotions({
                   </div>
                   <p className="text-2xl font-semibold tabular-nums tracking-tight text-slate-950">−{item.percent}%</p>
                 </div>
-                <div className="mt-3 flex gap-4 text-xs">
-                  <button type="button" onClick={() => openDraft({ ...item, productIds: item.productIds ?? [] })} className="text-[#1f6f73]">Редакция</button>
-                  <button type="button" onClick={() => toggle(item)} className="text-slate-500">{item.isActive ? "Спри" : "Пусни"}</button>
+                <div className="mt-4 flex gap-2">
+                  <button type="button" onClick={() => openDraft({ ...item, productIds: item.productIds ?? [] })} className={btn.secondary}>Редактирай</button>
+                  <button type="button" onClick={() => toggle(item)} className={btn.secondary}>{item.isActive ? "Спри" : "Пусни"}</button>
                 </div>
               </li>
             );
@@ -742,21 +715,19 @@ export function Codes({ items, onChange }: { items: PromoCode[]; onChange: () =>
     const left = Math.max(0, draft.maxUses - draft.used);
     return (
       <div className="mx-auto max-w-2xl">
-        <button type="button" onClick={() => setDraft(null)} className="text-sm text-[#1f6f73]">
-          ← Всички кодове
-        </button>
-        <h1 className="mt-3 text-2xl font-semibold tracking-tight">{draft.id ? draft.code || "Редакция" : "Нов код"}</h1>
-        <form onSubmit={save} className="mt-5 space-y-4 rounded-2xl bg-white p-5 ring-1 ring-slate-200">
-          <label className="block text-xs text-slate-500">
+        <BackLink onClick={() => setDraft(null)}>Всички кодове</BackLink>
+        <h1 className="mt-2 text-3xl">{draft.id ? draft.code || "Редакция" : "Нов код"}</h1>
+        <form onSubmit={save} className={`mt-5 space-y-5 ${card}`}>
+          <label className={fieldLabel}>
             Код
             <input className={`${field} font-medium tracking-[0.14em]`} required value={draft.code} onChange={(event) => setDraft({ ...draft, code: event.target.value.toUpperCase() })} placeholder="GRIZHA10" />
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-xs text-slate-500">
+            <label className={fieldLabel}>
               Отстъпка %
               <input className={field} type="number" min={1} max={90} required value={draft.percent} onChange={(event) => setDraft({ ...draft, percent: Number(event.target.value) })} />
             </label>
-            <label className="block text-xs text-slate-500">
+            <label className={fieldLabel}>
               Валиден до
               <input
                 className={field}
@@ -767,15 +738,12 @@ export function Codes({ items, onChange }: { items: PromoCode[]; onChange: () =>
             </label>
           </div>
           {draft.id ? null : (
-            <label className="block text-xs text-slate-500">
-              Лимит при създаване
+            <label className={fieldLabel}>
+              Колко пъти може да се ползва
               <input className={field} type="number" min={1} required value={draft.maxUses} onChange={(event) => setDraft({ ...draft, maxUses: Number(event.target.value) })} />
             </label>
           )}
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={draft.isActive} onChange={(event) => setDraft({ ...draft, isActive: event.target.checked })} />
-            Активен
-          </label>
+          <Switch checked={draft.isActive} onChange={(isActive) => setDraft({ ...draft, isActive })} label="Кодът е активен" hint={draft.isActive ? "Клиентите могат да го ползват." : "Спрян. Няма да се приеме при поръчка."} />
           <div className="grid gap-2 sm:grid-cols-2">
             <p className="flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
               <CodeIcon name="percent" className="h-4 w-4 text-[#1f6f73]" />
@@ -786,8 +754,8 @@ export function Codes({ items, onChange }: { items: PromoCode[]; onChange: () =>
               {draft.id ? `${draft.used} използвани · ${left} остават` : `Лимит ${draft.maxUses}`}
             </p>
           </div>
-          {error ? <p className="text-sm text-rose-700">{error}</p> : null}
-          <SaveRow onCancel={() => setDraft(null)} />
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          <SaveRow busy={busy} onCancel={() => setDraft(null)} />
         </form>
       </div>
     );
@@ -795,20 +763,14 @@ export function Codes({ items, onChange }: { items: PromoCode[]; onChange: () =>
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Промокодове</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {live.length ? `${live.length} ${live.length === 1 ? "код е валиден" : "кода са валидни"}` : "Няма валиден код"}
-          </p>
-        </div>
+      <PageHeader title="Промокодове" hint={live.length ? `${live.length} ${live.length === 1 ? "код е валиден" : "кода са валидни"}. Клиентът въвежда кода при поръчка.` : "В момента няма валиден код."}>
         <button type="button" onClick={() => { setError(""); setDraft(blank()); }} className={button}>
           Нов код
         </button>
-      </div>
-      {error ? <p className="mt-3 text-sm text-rose-700">{error}</p> : null}
+      </PageHeader>
+      {error ? <Notice tone="error">{error}</Notice> : null}
       {ordered.length === 0 ? (
-        <p className="mt-6 rounded-2xl bg-white px-5 py-10 text-center text-sm text-slate-500 ring-1 ring-slate-200">Няма промокодове.</p>
+        <Empty>Няма промокодове.</Empty>
       ) : (
         <>
         <div className="mt-5 flex flex-wrap gap-2">
@@ -820,7 +782,7 @@ export function Codes({ items, onChange }: { items: PromoCode[]; onChange: () =>
             options={[{ id: "all", label: "Всички" }, ...(Object.keys(codePhaseLabel) as (keyof typeof codePhaseLabel)[]).map((id) => ({ id, label: codePhaseLabel[id] }))]}
           />
         </div>
-        {codeRows.length === 0 ? <p className="mt-4 text-sm text-slate-500">Няма кодове за този филтър.</p> : null}
+        {codeRows.length === 0 ? <Empty>Няма кодове за този филтър.</Empty> : null}
         <ul className="mt-3 space-y-3">
           {codePaged.items.map((item) => {
             const phase = codePhase(item);
@@ -836,14 +798,13 @@ export function Codes({ items, onChange }: { items: PromoCode[]; onChange: () =>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-medium tracking-[0.12em] text-slate-950">{item.code}</p>
-                        <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] ${codePhaseStyle[phase]}`}>
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${codePhaseStyle[phase]}`}>
                           <CodeIcon name={phase === "live" ? "check" : phase === "ended" ? "clock" : phase === "spent" ? "ban" : "pause"} className="h-3 w-3" />
                           {codePhaseLabel[phase]}
                         </span>
                       </div>
                       <p className="inline-flex items-center gap-1 text-2xl font-semibold tabular-nums tracking-tight text-slate-950">
-                        <CodeIcon name="percent" className="h-4 w-4 text-[#1f6f73]" />
-                        −{item.percent}
+                        −{item.percent}%
                       </p>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
@@ -860,15 +821,15 @@ export function Codes({ items, onChange }: { items: PromoCode[]; onChange: () =>
                       <div className="h-full rounded-full bg-[#1f6f73]" style={{ width: `${width}%` }} />
                     </div>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <button type="button" onClick={() => { setError(""); setDraft(item); }} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs text-[#1f6f73] ring-1 ring-slate-200">
+                      <button type="button" onClick={() => { setError(""); setDraft(item); }} className={btn.secondary}>
                         <CodeIcon name="edit" className="h-3.5 w-3.5" />
-                        Редакция
+                        Редактирай
                       </button>
-                      <button type="button" onClick={() => copy(item)} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs text-[#1f6f73] ring-1 ring-slate-200">
+                      <button type="button" onClick={() => copy(item)} className={btn.secondary}>
                         <CodeIcon name="copy" className="h-3.5 w-3.5" />
                         {copied === item.id ? "Копиран" : "Копирай"}
                       </button>
-                      <button type="button" onClick={() => toggle(item)} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs text-slate-600 ring-1 ring-slate-200">
+                      <button type="button" onClick={() => toggle(item)} className={btn.secondary}>
                         <CodeIcon name={item.isActive ? "pause" : "check"} className="h-3.5 w-3.5" />
                         {item.isActive ? "Спри" : "Пусни"}
                       </button>
@@ -915,6 +876,9 @@ export function Newsletter({
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<"write" | "people" | "sent">("write");
+  const [asking, setAsking] = useState(false);
+  const [leaving, setLeaving] = useState<Subscriber | null>(null);
   const [subscriberQuery, setSubscriberQuery] = useState("");
   const foundSubscribers = subscribers.filter((person) => matches(subscriberQuery, person.email));
   const subscriberPaged = usePaged(foundSubscribers, subscriberQuery);
@@ -952,15 +916,21 @@ export function Newsletter({
   }, [template]);
 
   async function removeSubscriber(person: Subscriber) {
-    if (!window.confirm(`Да отпиша ли ${person.email}?`)) return;
-    await api(`/api/newsletter/${person.id}`, { method: "DELETE" });
-    await onChange();
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/newsletter/${person.id}`, { method: "DELETE" });
+      setLeaving(null);
+      setNote(`${person.email} е отписан.`);
+      await onChange();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Абонатът не се отписа.");
+    } finally {
+      setBusy(false);
+    }
   }
 
-  async function send(event: React.FormEvent) {
-    event.preventDefault();
-    const label = preview?.subject || subject.trim() || "писмото";
-    if (subscribers.length > 0 && !window.confirm(`Да изпратя ли „${label}“ до ${subscribers.length} абоната?`)) return;
+  async function send() {
     setBusy(true);
     setNote("");
     setError("");
@@ -969,6 +939,7 @@ export function Newsletter({
         method: "POST",
         body: JSON.stringify({ template, subject, body }),
       });
+      setAsking(false);
       if (template === "custom") {
         setSubject("");
         setBody("");
@@ -990,82 +961,131 @@ export function Newsletter({
     }
   }
 
+  const label = preview?.subject || subject.trim() || "писмото";
+
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
-      <section>
-        <h1 className="text-2xl font-semibold tracking-tight">Бюлетин</h1>
-        <p className="mt-1 text-sm text-slate-500">{subscribers.length} абоната</p>
-        <SearchBox value={subscriberQuery} onChange={setSubscriberQuery} placeholder="Търсене по имейл" className="mt-4" />
-        {foundSubscribers.length === 0 ? <p className="mt-3 text-sm text-slate-500">Няма абонати за това търсене.</p> : null}
-        <ul className="mt-3 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white empty:hidden">
-          {subscriberPaged.items.map((person) => (
-            <li key={person.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm sm:px-5">
-              <span className="min-w-0 break-all">{person.email}</span>
-              <button
-                type="button"
-                onClick={() => removeSubscriber(person)}
-                className="shrink-0 text-xs font-medium text-slate-500 underline underline-offset-2 hover:text-red-700"
-              >
-                Отпиши
-              </button>
-            </li>
-          ))}
-        </ul>
-        <Pager paged={subscriberPaged} unit="абоната" />
-      </section>
-      <section className={card}>
-        <h2 className="text-lg font-semibold">Имейл до абонатите</h2>
-        <p className="mt-1 text-sm text-slate-500">Избери шаблон. Писмото отива само до хората, записани за бюлетина.</p>
-        {catalog && !catalog.configured ? (
-          <p className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600 ring-1 ring-slate-200">
-            Имейлът още не е свързан, затова писмото не може да излезе. Прегледът е готов.
-          </p>
-        ) : null}
-        <form onSubmit={send} className="mt-4 grid gap-3">
-          <label className="text-sm text-slate-600">
-            Шаблон
-            <select className={field} value={template} onChange={(event) => setTemplate(event.target.value)}>
-              {(templates.length ? templates : [{ id: "november-20", name: "20% до края на декември" }, { id: "custom", name: "Свой текст" }]).map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {selected ? <p className="text-sm text-slate-500">{selected.description}</p> : null}
-          {template === "custom" ? (
-            <>
-              <input className={field} required placeholder="Тема" value={subject} onChange={(event) => setSubject(event.target.value)} />
-              <textarea className={field} required rows={6} placeholder="Текст" value={body} onChange={(event) => setBody(event.target.value)} />
-              <p className="text-sm text-slate-500">Прегледът отдолу е примерен. Изпраща се темата и текстът, които напишеш.</p>
-            </>
-          ) : null}
-          {preview ? (
-            <>
-              <p className="text-sm font-medium text-slate-950">{preview.subject}</p>
-              <iframe title={preview.subject} sandbox="" srcDoc={preview.html} className="h-[520px] w-full rounded-2xl bg-[#f6f1e8] ring-1 ring-slate-200" />
-            </>
-          ) : (
-            <p className="text-sm text-slate-500">Зарежда се прегледът…</p>
-          )}
-          <button className={`${button} disabled:opacity-50`} type="submit" disabled={busy || !catalog?.configured}>
-            {busy ? "Изпраща се…" : `Изпрати до ${subscribers.length} абоната`}
-          </button>
-          {error ? <p className="text-sm text-rose-700">{error}</p> : null}
-          {note ? <p className="text-sm text-slate-600">{note}</p> : null}
+    <div className="mx-auto max-w-5xl">
+      <PageHeader title="Бюлетин" hint="Писмата отиват само до хората, записани за бюлетина." />
+      <Tabs
+        label="Изглед"
+        value={view}
+        onChange={setView}
+        options={[
+          { id: "write", label: "Ново писмо" },
+          { id: "people", label: "Абонати", count: subscribers.length },
+          { id: "sent", label: "Изпратени", count: campaigns.length },
+        ]}
+        className="mt-5 w-fit"
+      />
+      {error && !asking && !leaving ? <Notice tone="error">{error}</Notice> : null}
+
+      {view === "write" ? (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            setError("");
+            setAsking(true);
+          }}
+          className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]"
+        >
+          <div className={`grid gap-4 ${card}`}>
+            <label className={fieldLabel}>
+              Шаблон
+              <select className={field} value={template} onChange={(event) => setTemplate(event.target.value)}>
+                {(templates.length ? templates : [{ id: "november-20", name: "20% до края на декември" }, { id: "custom", name: "Свой текст" }]).map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {selected ? <p className="text-sm text-slate-500">{selected.description}</p> : null}
+            {template === "custom" ? (
+              <>
+                <label className={fieldLabel}>
+                  Тема
+                  <input className={field} required value={subject} onChange={(event) => setSubject(event.target.value)} />
+                </label>
+                <label className={fieldLabel}>
+                  Текст
+                  <textarea className={field} required rows={8} value={body} onChange={(event) => setBody(event.target.value)} />
+                </label>
+                <p className="text-sm text-slate-500">Прегледът е примерен. Изпраща се темата и текстът, които напишеш.</p>
+              </>
+            ) : null}
+            {catalog && !catalog.configured ? <Notice tone="warning" className="">Имейлът още не е свързан, затова писмото не може да излезе. Прегледът е готов.</Notice> : null}
+            {subscribers.length === 0 ? <p className="text-sm text-slate-500">Още няма абонати.</p> : null}
+            <button className={button} type="submit" disabled={busy || !catalog?.configured || subscribers.length === 0}>
+              Изпрати до {subscribers.length} {subscribers.length === 1 ? "абонат" : "абоната"}
+            </button>
+          </div>
+          <div className="min-w-0">
+            {preview ? (
+              <>
+                <p className="text-sm text-slate-500">
+                  Тема: <span className="font-medium text-slate-950">{preview.subject}</span>
+                </p>
+                <iframe title={preview.subject} sandbox="" srcDoc={preview.html} className="mt-2 h-[600px] w-full rounded-2xl bg-[#f6f1e8] ring-1 ring-slate-200" />
+              </>
+            ) : (
+              <p className="text-sm text-slate-500">Зарежда се прегледът…</p>
+            )}
+          </div>
         </form>
-        <ul className="mt-6 space-y-3">
-          {campaignPaged.items.map((campaign) => (
-            <li key={campaign.id} className="border-t border-slate-100 pt-3 text-sm">
-              <p className="font-medium">{campaign.subject}</p>
-              <p className="text-slate-500">
-                {campaign.recipients} получателя · {campaignStatus[campaign.status] ?? campaign.status}
-              </p>
-            </li>
-          ))}
-        </ul>
-        <Pager paged={campaignPaged} unit="писма" />
-      </section>
+      ) : null}
+
+      {view === "people" ? (
+        <>
+          <SearchBox value={subscriberQuery} onChange={setSubscriberQuery} placeholder="Търсене по имейл" className="mt-4" />
+          {foundSubscribers.length === 0 ? (
+            <Empty>{subscribers.length === 0 ? "Още няма абонати." : "Няма абонати за това търсене."}</Empty>
+          ) : (
+            <ul className={`mt-3 ${listCard}`}>
+              {subscriberPaged.items.map((person) => (
+                <li key={person.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm sm:px-5">
+                  <span className="min-w-0 break-all">{person.email}</span>
+                  <button type="button" onClick={() => { setError(""); setLeaving(person); }} className={btn.quiet}>
+                    Отпиши
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Pager paged={subscriberPaged} unit="абоната" />
+        </>
+      ) : null}
+
+      {view === "sent" ? (
+        campaigns.length === 0 ? (
+          <Empty>Още не е изпращано писмо.</Empty>
+        ) : (
+          <>
+            <ul className={`mt-4 ${listCard}`}>
+              {campaignPaged.items.map((campaign) => (
+                <li key={campaign.id} className="px-4 py-3 text-sm sm:px-5">
+                  <p className="font-medium text-slate-950">{campaign.subject}</p>
+                  <p className="text-slate-500">
+                    {new Date(campaign.createdAt).toLocaleDateString("bg-BG")} · {campaign.recipients} получателя · {campaignStatus[campaign.status] ?? campaign.status}
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <Pager paged={campaignPaged} unit="писма" />
+          </>
+        )
+      ) : null}
+
+      {asking ? (
+        <ConfirmDialog title="Изпращане на писмо" confirmLabel="Изпрати" busyLabel="Изпраща се…" busy={busy} error={error} onCancel={() => { setAsking(false); setError(""); }} onConfirm={send}>
+          „{template === "custom" ? subject.trim() : label}“ ще отиде до {subscribers.length} {subscribers.length === 1 ? "абонат" : "абоната"}. Изпратеното не може да се върне.
+        </ConfirmDialog>
+      ) : null}
+      {leaving ? (
+        <ConfirmDialog title="Отписване от бюлетина" confirmLabel="Отпиши" danger busy={busy} error={error} onCancel={() => { setLeaving(null); setError(""); }} onConfirm={() => removeSubscriber(leaving)}>
+          {leaving.email} повече няма да получава писма.
+        </ConfirmDialog>
+      ) : null}
+      <Toast text={note} onDone={() => setNote("")} />
     </div>
   );
 }
@@ -1104,15 +1124,7 @@ export function BannerForm({ banner, onChange }: { banner: SiteBanner; onChange:
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Банер</h1>
-          <p className="mt-1 text-sm text-slate-500">Тънката лента най-отгоре на сайта. Кликът води към линка. Безплатната доставка с BOX NOW стои в нея и при промоция.</p>
-        </div>
-        <span className={`rounded-md px-2.5 py-1 text-xs ${visible ? "bg-slate-900 text-white" : "bg-white text-slate-500 ring-1 ring-slate-200"}`}>
-          {visible ? "На сайта" : "Скрит"}
-        </span>
-      </div>
+      <PageHeader title="Банер" hint="Тънката лента най-отгоре на сайта. Безплатната доставка с BOX NOW стои в нея и при промоция." />
 
       <div className="mt-5 overflow-hidden rounded-2xl bg-[#f6f1e8] ring-1 ring-slate-200">
         <div className={`px-4 py-2.5 text-center text-sm ${visible ? "bg-[#1c2830] text-white" : "text-slate-400"}`}>
@@ -1127,8 +1139,8 @@ export function BannerForm({ banner, onChange }: { banner: SiteBanner; onChange:
         </p>
       </div>
 
-      <form onSubmit={save} className="mt-4 space-y-4 rounded-2xl bg-white p-5 ring-1 ring-slate-200">
-        <label className="block text-xs text-slate-500">
+      <form onSubmit={save} className={`mt-4 space-y-5 ${card}`}>
+        <label className={fieldLabel}>
           Текст
           <textarea
             className={field}
@@ -1140,8 +1152,8 @@ export function BannerForm({ banner, onChange }: { banner: SiteBanner; onChange:
           />
           <span className="mt-1 block text-[11px]">{draft.text.length}/140 · един ред се чете най-добре</span>
         </label>
-        <label className="block text-xs text-slate-500">
-          Линк
+        <label className={fieldLabel}>
+          Къде води натискането
           <input
             className={field}
             value={draft.href}
@@ -1149,80 +1161,26 @@ export function BannerForm({ banner, onChange }: { banner: SiteBanner; onChange:
             placeholder="/karti"
           />
         </label>
-        <button
-          type="button"
-          onClick={() => edit({ ...draft, isActive: !draft.isActive })}
-          className="flex w-full items-center justify-between rounded-xl bg-slate-50 px-3 py-3 text-left text-sm"
-        >
-          <span>
-            <span className="block font-medium text-slate-950">Показвай на сайта</span>
-            <span className="mt-0.5 block text-xs text-slate-500">{draft.isActive ? "Включен" : "Изключен"}</span>
-          </span>
-          <span className={`relative h-6 w-11 rounded-full transition ${draft.isActive ? "bg-slate-900" : "bg-slate-300"}`}>
-            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition ${draft.isActive ? "left-5" : "left-0.5"}`} />
-          </span>
-        </button>
+        <Switch checked={draft.isActive} onChange={(isActive) => edit({ ...draft, isActive })} label="Показвай на сайта" hint={draft.isActive ? "Включен" : "Изключен"} />
         <div className="flex flex-wrap items-center gap-3">
           <button className={button} type="submit" disabled={busy}>
             {busy ? "Запис…" : "Запази банера"}
           </button>
-          {saved ? <p className="text-sm text-slate-600">Запазен.</p> : null}
-          {error ? <p className="text-sm text-rose-700">{error}</p> : null}
+          {saved ? <p role="status" className="text-sm text-teal-800">Банерът е запазен.</p> : null}
+          {error ? <Notice tone="error">{error}</Notice> : null}
         </div>
       </form>
     </div>
   );
 }
 
-function Panel({
-  title,
-  action,
-  onAction,
-  children,
-}: {
-  title: string;
-  action: string;
-  onAction: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        <button type="button" onClick={onAction} className={button}>
-          {action}
-        </button>
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function Rows({ items }: { items: { id: number; title: string; meta: string; onEdit: () => void }[] }) {
-  return (
-    <ul className="mt-6 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      {items.map((item) => (
-        <li key={item.id} className="flex items-center justify-between gap-3 px-5 py-4">
-          <div>
-            <p className="text-sm font-medium">{item.title}</p>
-            <p className="mt-1 text-sm text-slate-500">{item.meta}</p>
-          </div>
-          <button type="button" onClick={item.onEdit} className="text-sm text-slate-900">
-            Редакция
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function SaveRow({ onCancel }: { onCancel: () => void }) {
+function SaveRow({ busy, onCancel }: { busy: boolean; onCancel: () => void }) {
   return (
     <div className="flex gap-3">
-      <button className={button} type="submit">
-        Запази
+      <button className={button} type="submit" disabled={busy}>
+        {busy ? "Записва се…" : "Запази"}
       </button>
-      <button type="button" onClick={onCancel} className="h-10 px-4 text-sm text-slate-500">
+      <button type="button" onClick={onCancel} className={btn.quiet}>
         Отказ
       </button>
     </div>

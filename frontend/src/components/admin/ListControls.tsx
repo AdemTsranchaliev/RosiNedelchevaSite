@@ -57,7 +57,7 @@ export function Pager({ paged, unit = "записа", className = "" }: { paged:
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  const button = "inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-sm tabular-nums";
+  const button = "inline-flex h-10 min-w-10 items-center justify-center rounded-lg px-2.5 text-sm tabular-nums";
   return (
     <nav aria-label="Страници" className={`mt-3 flex flex-wrap items-center justify-between gap-3 ${className}`}>
       <p className="text-xs text-slate-500">
@@ -102,7 +102,7 @@ export function Pager({ paged, unit = "записа", className = "" }: { paged:
         <select
           value={size}
           onChange={(event) => setSize(Number(event.target.value))}
-          className="ml-1 h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-600"
+          className="ml-1 h-10 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-600"
           aria-label="Записи на страница"
         >
           {SIZES.map((option) => (
@@ -128,7 +128,8 @@ export function SearchBox({ value, onChange, placeholder, className = "" }: { va
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm"
+        aria-label={placeholder}
+        className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm md:h-10"
       />
     </div>
   );
@@ -150,7 +151,7 @@ export function FilterSelect<T extends string>({
       value={value}
       onChange={(event) => onChange(event.target.value as T)}
       aria-label={label}
-      className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700"
+      className="h-11 min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 md:h-10"
     >
       {options.map((option) => (
         <option key={option.id} value={option.id}>

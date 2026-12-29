@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader, Spinner } from "@/components/Loader";
 import { api } from "@/lib/session";
+import { btn, fieldLabel, input, Notice, PageHeader } from "./ui";
 
 type TemplateInfo = { id: string; group: string; name: string; description: string };
 type Catalog = { configured: boolean; from: string; templates: TemplateInfo[] };
@@ -78,26 +79,34 @@ export function EmailStudio({ defaultTo }: { defaultTo: string }) {
     : [];
 
   return (
-    <div>
-      <h1 className="text-2xl font-semibold tracking-tight">Имейли</h1>
-      <p className="mt-2 max-w-2xl text-sm text-slate-500">
-        Писмата са в топлия стил на сайта. Тестът отива само на адреса, който напишеш
-        {catalog ? ` — от ${catalog.from}.` : "."}
-      </p>
+    <div className="mx-auto max-w-6xl">
+      <PageHeader title="Имейли" hint={`Писмата, които сайтът праща сам. Виж ги или си прати тест${catalog ? ` от ${catalog.from}` : ""}.`} />
       {catalog && !catalog.configured ? (
-        <p className="mt-3 max-w-2xl rounded-xl bg-white px-4 py-3 text-sm text-slate-600 ring-1 ring-slate-200">
-          Имейлът още не е свързан, затова тестът не може да излезе. Прегледът е готов.
-        </p>
+        <Notice tone="warning">Имейлът още не е свързан, затова тестът не може да излезе. Прегледът е готов.</Notice>
       ) : null}
-      {error ? <p className="mt-3 text-sm text-rose-700">{error}</p> : null}
-      {note ? <p className="mt-3 text-sm text-teal-800">{note}</p> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      {note ? <Notice tone="success">{note}</Notice> : null}
 
       {catalogLoading ? <Loader label="Зареждаме писмата…" className="py-10" /> : (
       <div className="mt-6 grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
-        <nav className="space-y-4">
+        <label className={`lg:hidden ${fieldLabel}`}>
+          Писмо
+          <select className={input} value={selected} onChange={(event) => setSelected(event.target.value)}>
+            {groups.map((group) => (
+              <optgroup key={group.group} label={group.group}>
+                {group.items.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <nav className="hidden space-y-4 lg:block" aria-label="Писма">
           {groups.map((group) => (
             <div key={group.group}>
-              <p className="px-2 text-[11px] uppercase tracking-[0.16em] text-slate-500">{group.group}</p>
+              <p className="px-3 text-xs text-slate-500">{group.group}</p>
               <ul className="mt-1 space-y-1">
                 {group.items.map((item) => (
                   <li key={item.id}>
@@ -105,7 +114,7 @@ export function EmailStudio({ defaultTo }: { defaultTo: string }) {
                       type="button"
                       onClick={() => setSelected(item.id)}
                       className={`w-full rounded-lg px-3 py-2 text-left text-sm transition ${
-                        selected === item.id ? "bg-white text-slate-950 shadow-sm ring-1 ring-slate-200" : "text-slate-600 hover:bg-white/70"
+                        selected === item.id ? "bg-white text-slate-950 shadow-sm ring-1 ring-slate-200" : "text-slate-600 hover:bg-slate-100"
                       }`}
                     >
                       {item.name}
@@ -124,12 +133,6 @@ export function EmailStudio({ defaultTo }: { defaultTo: string }) {
                 <p className="text-xs text-slate-500">{preview.description}</p>
                 <p className="mt-1 text-sm font-medium text-slate-950">{preview.subject}</p>
               </div>
-              <iframe
-                title={preview.subject}
-                sandbox=""
-                srcDoc={preview.html}
-                className="mt-3 h-[760px] w-full rounded-2xl bg-[#f6f1e8] ring-1 ring-slate-200"
-              />
               <form onSubmit={sendTest} className="mt-3 flex flex-wrap items-center gap-2">
                 <input
                   type="email"
@@ -137,17 +140,24 @@ export function EmailStudio({ defaultTo }: { defaultTo: string }) {
                   value={to}
                   onChange={(event) => setTo(event.target.value)}
                   placeholder="имейл за теста"
-                  className="h-11 w-full min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm sm:h-10 sm:w-auto sm:min-w-64"
+                  aria-label="Имейл за теста"
+                  className="h-11 w-full min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm sm:w-auto sm:min-w-64 md:h-10"
                 />
                 <button
                   type="submit"
                   disabled={busy || !catalog?.configured}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm text-white disabled:opacity-50"
+                  className={btn.primary}
                 >
                   {busy ? <Spinner /> : null}
                   {busy ? "Изпраща се…" : "Изпрати тест"}
                 </button>
               </form>
+              <iframe
+                title={preview.subject}
+                sandbox=""
+                srcDoc={preview.html}
+                className="mt-3 h-[760px] w-full rounded-2xl bg-[#f6f1e8] ring-1 ring-slate-200"
+              />
             </>
           ) : previewLoading ? (
             <Loader label="Зарежда се прегледът…" className="justify-start py-6" />

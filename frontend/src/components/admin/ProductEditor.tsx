@@ -5,6 +5,7 @@ import { API_URL } from "@/lib/api";
 import { demoMode } from "@/lib/demo";
 import { mediaSrc } from "@/lib/public-path";
 import { api, readToken } from "@/lib/session";
+import { BackLink, btn, fieldLabel, input, Switch } from "./ui";
 
 export { mediaSrc };
 
@@ -26,7 +27,7 @@ export type ShopProduct = {
   isActive: boolean;
 };
 
-const field = "mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400";
+const field = input;
 
 export function emptyProduct(): ShopProduct {
   return {
@@ -215,19 +216,17 @@ export function ProductEditor({
 
   return (
     <form ref={formRef} onSubmit={save} className="mx-auto max-w-6xl pb-16">
-      <div className="sticky top-0 z-20 -mx-4 mb-5 border-b border-[#4e453e]/10 bg-[#f6f1e8]/95 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">
+      <div className="sticky top-0 z-20 -mx-4 mb-5 border-b border-slate-200 bg-[#f7f4ef]/95 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <button type="button" onClick={close} className="text-sm text-[#1f6f73]">
-              ← Всички продукти
-            </button>
-            <h1 className="mt-1 truncate text-xl font-semibold tracking-tight">
+            <BackLink onClick={close}>Всички продукти</BackLink>
+            <h1 className="mt-1 truncate text-2xl">
               {draft.id ? draft.name || "Редакция на продукта" : "Нов продукт"}
             </h1>
           </div>
           <div className="flex items-center gap-3">
             <p className="text-xs text-slate-500">{dirty ? "Има незаписани промени" : "Записано"}</p>
-            <button type="submit" disabled={saving || !dirty} className="h-10 rounded-lg bg-slate-900 px-4 text-sm text-white disabled:opacity-50">
+            <button type="submit" disabled={saving || !dirty} className={btn.primary}>
               {saving ? "Записва се…" : "Запази"}
             </button>
           </div>
@@ -254,13 +253,13 @@ export function ProductEditor({
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-medium">Снимки</h2>
+              <h2 className="text-base font-semibold">Снимки</h2>
               <p className="mt-1 text-xs text-slate-500">
                 {draft.images.length === 0 ? "Първата снимка става корица." : `${draft.images.length} ${draft.images.length === 1 ? "снимка" : "снимки"} · първата е корицата`}
                 {uploading ? " · качва се…" : ""}
               </p>
             </div>
-            <label className="cursor-pointer rounded-lg bg-slate-900 px-3 py-2 text-sm text-white">
+            <label className={`cursor-pointer ${btn.secondary}`}>
               Качи снимки
               <input
                 type="file"
@@ -324,22 +323,22 @@ export function ProductEditor({
                       <span className="absolute left-2 top-2 rounded-md bg-slate-950/80 px-2 py-0.5 text-[10px] text-white">Корица</span>
                     ) : null}
                   </div>
-                  <div className="flex items-center justify-between gap-1 bg-white px-2 py-1.5 text-[11px]">
-                    <span className="flex gap-2">
-                      <button type="button" className="text-slate-500 disabled:opacity-30" disabled={index === 0} onClick={() => setDraft((current) => ({ ...current, images: moveItem(current.images, index, index - 1) }))}>
-                        Нагоре
+                  <div className="flex flex-wrap items-center justify-between bg-white px-1 py-1 text-xs">
+                    <span className="flex">
+                      <button type="button" aria-label="Премести напред" className="min-h-10 rounded-md px-2 hover:bg-slate-100 text-slate-600 disabled:opacity-30" disabled={index === 0} onClick={() => setDraft((current) => ({ ...current, images: moveItem(current.images, index, index - 1) }))}>
+                        ←
                       </button>
-                      <button type="button" className="text-slate-500 disabled:opacity-30" disabled={index === draft.images.length - 1} onClick={() => setDraft((current) => ({ ...current, images: moveItem(current.images, index, index + 1) }))}>
-                        Надолу
+                      <button type="button" aria-label="Премести назад" className="min-h-10 rounded-md px-2 hover:bg-slate-100 text-slate-600 disabled:opacity-30" disabled={index === draft.images.length - 1} onClick={() => setDraft((current) => ({ ...current, images: moveItem(current.images, index, index + 1) }))}>
+                        →
                       </button>
                     </span>
-                    <span className="flex gap-2">
+                    <span className="flex">
                       {index > 0 ? (
-                        <button type="button" className="text-[#1f6f73]" onClick={() => setDraft((current) => ({ ...current, images: moveItem(current.images, index, 0) }))}>
+                        <button type="button" className="min-h-10 rounded-md px-2 hover:bg-slate-100 text-slate-800" onClick={() => setDraft((current) => ({ ...current, images: moveItem(current.images, index, 0) }))}>
                           Корица
                         </button>
                       ) : null}
-                      <button type="button" className="text-rose-700" onClick={() => setDraft((current) => ({ ...current, images: current.images.filter((_, item) => item !== index) }))}>
+                      <button type="button" className="min-h-10 rounded-md px-2 hover:bg-slate-100 text-rose-700" onClick={() => setDraft((current) => ({ ...current, images: current.images.filter((_, item) => item !== index) }))}>
                         Махни
                       </button>
                     </span>
@@ -351,8 +350,8 @@ export function ProductEditor({
 
           <div className="mt-5 border-t border-slate-100 pt-4">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-sm font-medium">Видео</h2>
-              <label className="cursor-pointer text-sm text-[#1f6f73]">
+              <h2 className="text-base font-semibold">Видео</h2>
+              <label className={`cursor-pointer ${btn.secondary}`}>
                 {draft.videoUrl ? "Смени видеото" : "Качи видео"}
                 <input
                   type="file"
@@ -380,21 +379,21 @@ export function ProductEditor({
 
         <div className="space-y-4">
           <section className="rounded-xl bg-white p-4 ring-1 ring-slate-200">
-            <h2 className="text-sm font-medium">В магазина</h2>
-            <label className="mt-4 block text-xs text-slate-500">
+            <h2 className="text-base font-semibold">В магазина</h2>
+            <label className={`mt-4 ${fieldLabel}`}>
               Име
               <input required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} className={field} />
             </label>
-            <label className="mt-3 block text-xs text-slate-500">
+            <label className={`mt-3 ${fieldLabel}`}>
               Подзаглавие
               <input value={draft.subtitle} onChange={(event) => setDraft({ ...draft, subtitle: event.target.value })} className={field} />
             </label>
             <div className="mt-3 grid grid-cols-2 gap-3">
-              <label className="block text-xs text-slate-500">
+              <label className={fieldLabel}>
                 Цена €
                 <input type="number" min="0" step="0.01" value={draft.price} onChange={(event) => setDraft({ ...draft, price: Number(event.target.value) })} className={field} />
               </label>
-              <label className="block text-xs text-slate-500">
+              <label className={fieldLabel}>
                 Наличност
                 <input type="number" min="0" value={draft.stock} onChange={(event) => setDraft({ ...draft, stock: Number(event.target.value) })} className={field} />
               </label>
@@ -404,15 +403,14 @@ export function ProductEditor({
             ) : lowStock ? (
               <p className="mt-2 text-xs text-amber-700">Малка наличност — под 15 броя.</p>
             ) : null}
-            <label className="mt-3 block text-xs text-slate-500">
+            <label className={`mt-3 ${fieldLabel}`}>
               Кратко описание
               <textarea rows={4} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} className={field} />
               <span className="mt-1 block text-right tabular-nums">{draft.description.length} знака</span>
             </label>
-            <label className="mt-3 flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={draft.isActive} onChange={(event) => setDraft({ ...draft, isActive: event.target.checked })} />
-              Активен в магазина
-            </label>
+            <div className="mt-4">
+              <Switch checked={draft.isActive} onChange={(isActive) => setDraft({ ...draft, isActive })} label="Активен в магазина" hint={draft.isActive ? "Клиентите го виждат." : "Скрит от клиентите."} />
+            </div>
           </section>
 
           <section className="overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
@@ -443,18 +441,18 @@ export function ProductEditor({
       </div>
 
       <section className="mt-4 rounded-xl bg-white p-5 ring-1 ring-slate-200">
-        <h2 className="text-sm font-medium">Текст и характеристики</h2>
-        <label className="mt-4 block text-xs text-slate-500">
+        <h2 className="text-base font-semibold">Текст и характеристики</h2>
+        <label className={`mt-4 ${fieldLabel}`}>
           Текст под снимките
           <textarea rows={5} value={draft.details} onChange={(event) => setDraft({ ...draft, details: event.target.value })} className={`${field} leading-relaxed`} />
         </label>
 
         <div className="mt-6 flex items-center justify-between">
           <div>
-            <h3 className="text-xs font-medium text-slate-500">Характеристики</h3>
+            <h3 className="text-sm font-semibold text-slate-950">Характеристики</h3>
             <p className="mt-0.5 text-[11px] text-slate-400">Едрото число и краткият надпис под него.</p>
           </div>
-          <button type="button" className="text-xs text-[#1f6f73]" onClick={() => setDraft({ ...draft, specs: [...draft.specs, { lead: "", detail: "" }] })}>
+          <button type="button" className={btn.secondary} onClick={() => setDraft({ ...draft, specs: [...draft.specs, { lead: "", detail: "" }] })}>
             Добави
           </button>
         </div>
@@ -481,14 +479,14 @@ export function ProductEditor({
                 }}
                 className="mt-1 w-full bg-transparent text-sm text-slate-600 outline-none"
               />
-              <div className="mt-3 flex gap-3 text-[11px] text-slate-400">
-                <button type="button" className="disabled:opacity-30" disabled={index === 0} onClick={() => setDraft({ ...draft, specs: moveItem(draft.specs, index, index - 1) })}>
-                  Наляво
+              <div className="mt-2 flex text-xs text-slate-600">
+                <button type="button" aria-label="Премести наляво" className="min-h-10 rounded-md px-2 hover:bg-slate-100 disabled:opacity-30" disabled={index === 0} onClick={() => setDraft({ ...draft, specs: moveItem(draft.specs, index, index - 1) })}>
+                  ←
                 </button>
-                <button type="button" className="disabled:opacity-30" disabled={index === draft.specs.length - 1} onClick={() => setDraft({ ...draft, specs: moveItem(draft.specs, index, index + 1) })}>
-                  Надясно
+                <button type="button" aria-label="Премести надясно" className="min-h-10 rounded-md px-2 hover:bg-slate-100 disabled:opacity-30" disabled={index === draft.specs.length - 1} onClick={() => setDraft({ ...draft, specs: moveItem(draft.specs, index, index + 1) })}>
+                  →
                 </button>
-                <button type="button" className="ml-auto hover:text-rose-700" onClick={() => setDraft({ ...draft, specs: draft.specs.filter((_, itemIndex) => itemIndex !== index) })}>
+                <button type="button" className="min-h-10 rounded-md px-2 hover:bg-slate-100 ml-auto text-rose-700" onClick={() => setDraft({ ...draft, specs: draft.specs.filter((_, itemIndex) => itemIndex !== index) })}>
                   Махни
                 </button>
               </div>
@@ -497,8 +495,8 @@ export function ProductEditor({
         </ul>
 
         <div className="mt-6 flex items-center justify-between">
-          <h3 className="text-xs font-medium text-slate-500">Акценти</h3>
-          <button type="button" className="text-xs text-[#1f6f73]" onClick={() => setHighlights((current) => [...current, ""])}>
+          <h3 className="text-sm font-semibold text-slate-950">Акценти</h3>
+          <button type="button" className={btn.secondary} onClick={() => setHighlights((current) => [...current, ""])}>
             Добави акцент
           </button>
         </div>
@@ -512,10 +510,10 @@ export function ProductEditor({
                 onChange={(event) => setHighlights((current) => current.map((item, itemIndex) => (itemIndex === index ? event.target.value : item)))}
                 className="min-w-0 flex-1 rounded-lg border border-transparent bg-slate-50 px-3 py-2.5 text-sm outline-none transition focus:border-slate-300 focus:bg-white"
               />
-              <button type="button" className="text-[11px] text-slate-400 disabled:opacity-30" disabled={index === 0} onClick={() => setHighlights((current) => moveItem(current, index, index - 1))}>
+              <button type="button" className="min-h-10 rounded-md px-2 hover:bg-slate-100 text-xs text-slate-600 disabled:opacity-30" disabled={index === 0} onClick={() => setHighlights((current) => moveItem(current, index, index - 1))}>
                 Горе
               </button>
-              <button type="button" className="text-[11px] text-slate-400 hover:text-rose-700" onClick={() => setHighlights((current) => (current.length === 1 ? [""] : current.filter((_, itemIndex) => itemIndex !== index)))}>
+              <button type="button" className="min-h-10 rounded-md px-2 hover:bg-slate-100 text-xs text-rose-700" onClick={() => setHighlights((current) => (current.length === 1 ? [""] : current.filter((_, itemIndex) => itemIndex !== index)))}>
                 Махни
               </button>
             </li>

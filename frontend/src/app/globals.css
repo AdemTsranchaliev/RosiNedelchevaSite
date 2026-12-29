@@ -231,8 +231,19 @@ body {
 }
 
 .rn-admin {
-  background: #e6e0d6;
+  background: #f7f4ef;
   color: #241f1c;
+}
+
+.rn-admin button:not(:disabled),
+.rn-admin select,
+.rn-admin summary {
+  cursor: pointer;
+}
+
+.rn-admin :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid #6b5340;
+  outline-offset: 2px;
 }
 
 .rn-admin h1 {
@@ -242,17 +253,18 @@ body {
   color: #1a1614;
 }
 
-.rn-admin .bg-white {
-  background-color: #fff;
-  box-shadow: 0 1px 2px rgba(36, 31, 28, 0.05);
+.rn-admin .bg-slate-50,
+.rn-admin .hover\:bg-slate-50:hover {
+  background-color: #faf7f2;
 }
 
-.rn-admin .bg-slate-50 {
-  background-color: #f4efe8;
+.rn-admin .bg-slate-100,
+.rn-admin .hover\:bg-slate-100:hover {
+  background-color: #efe9e0;
 }
 
-.rn-admin .bg-slate-100 {
-  background-color: #ebe4da;
+.rn-admin .bg-slate-300 {
+  background-color: #cbc1b4;
 }
 
 .rn-admin .bg-slate-900 {
@@ -283,9 +295,22 @@ body {
   color: #6b5340;
 }
 
-.rn-admin .ring-slate-200,
+.rn-admin .ring-slate-200 {
+  --tw-ring-color: rgba(36, 31, 28, 0.11);
+}
+
 .rn-admin .ring-slate-300 {
-  --tw-ring-color: rgba(36, 31, 28, 0.16);
+  --tw-ring-color: rgba(36, 31, 28, 0.24);
+}
+
+.rn-admin .border-slate-300 {
+  border-color: rgba(36, 31, 28, 0.24);
+}
+
+/* Най-дребният текст в админа е 12 px, за да се чете без взиране. */
+.rn-admin .text-\[10px\],
+.rn-admin .text-\[11px\] {
+  font-size: 0.75rem;
 }
 
 .rn-admin .border-slate-100,

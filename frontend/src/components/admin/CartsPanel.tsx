@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Spinner } from "@/components/Loader";
 import { api } from "@/lib/session";
 import { matches, Pager, SearchBox, usePaged } from "./ListControls";
+import { btn, card, Empty, fieldLabel, input, Notice, PageHeader, Tabs } from "./ui";
 
 type CartLine = { productId: number; title: string; price: number; quantity: number };
 type CartSession = {
@@ -38,8 +39,7 @@ const TEST_TO_KEY = "rosi-admin-test-to";
 
 type Filter = "abandoned" | "open" | "ordered" | "all";
 
-const card = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
-const field = "mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm";
+const field = input;
 const LIVE_MS = 30 * 60_000;
 
 const ranges = [
@@ -207,37 +207,16 @@ export function CartsPanel() {
   };
 
   return (
-    <div className="grid gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Колички</h1>
-          <p className="mt-1 text-sm text-slate-500">Кой стига докъде и кой е оставил имейл, без да поръча.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-slate-200 bg-white p-0.5">
-            {ranges.map((range) => (
-              <button
-                key={range.id}
-                type="button"
-                onClick={() => setDays(range.id)}
-                className={`h-8 rounded-md px-3 text-sm ${days === range.id ? "bg-slate-900 text-white" : "text-slate-600"}`}
-              >
-                {range.label}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={load}
-            className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700"
-          >
-            {loading ? <Spinner className="h-4 w-4" /> : null}
-            Обнови
-          </button>
-        </div>
-      </header>
+    <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-5">
+      <PageHeader title="Колички" hint="Кой е оставил количка, без да поръча. На хората с имейл можеш да пишеш.">
+        <Tabs label="Период" value={days} onChange={setDays} options={ranges} />
+        <button type="button" onClick={load} className={btn.secondary}>
+          {loading ? <Spinner className="h-4 w-4" /> : null}
+          Обнови
+        </button>
+      </PageHeader>
 
-      {error ? <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Активни сега" value={String(live.length)} hint="действие през последните 30 мин" />
@@ -246,9 +225,31 @@ export function CartsPanel() {
         <Stat label="Върнати с имейл" value={String(recovered.length)} hint="поръчали след писмо" />
       </div>
 
+      <section className="grid gap-3">
+        <SearchBox value={query} onChange={setQuery} placeholder="Търсене по име, имейл, телефон, град, поръчка" />
+        <Tabs label="Покажи" value={filter} onChange={setFilter} options={filters.map((item) => ({ ...item, count: counts[item.id] }))} />
+
+        {rows.length === 0 ? (
+          <Empty>
+            {loading
+              ? "Зареждаме…"
+              : filter === "abandoned"
+                ? "Никой не е оставил имейл без да поръча в този период."
+                : "Няма колички за този период."}
+          </Empty>
+        ) : (
+          <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200">
+            {paged.items.map((cart) => (
+              <CartRow key={cart.id} cart={cart} onEmail={() => setSelected(cart)} />
+            ))}
+          </ul>
+        )}
+        <Pager paged={paged} unit="колички" className="mt-0" />
+      </section>
+
       <section className={card}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-semibold">Фуния</h2>
+          <h2 className="text-base font-semibold">Докъде стигат хората</h2>
           <p className="text-xs text-slate-400">Анонимните стъпки се броят само при съгласие за аналитични бисквитки.</p>
         </div>
         <ol className="mt-5 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
@@ -271,42 +272,6 @@ export function CartsPanel() {
             );
           })}
         </ol>
-      </section>
-
-      <section className="grid gap-3">
-        <SearchBox value={query} onChange={setQuery} placeholder="Търсене по име, имейл, телефон, град, поръчка" />
-        <div className="flex flex-wrap gap-2">
-          {filters.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setFilter(item.id)}
-              className={`h-9 rounded-full border px-4 text-sm ${
-                filter === item.id ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600"
-              }`}
-            >
-              {item.label}
-              <span className={`ml-1.5 tabular-nums ${filter === item.id ? "opacity-70" : "text-slate-400"}`}>{counts[item.id]}</span>
-            </button>
-          ))}
-        </div>
-
-        {rows.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-8 text-center text-sm text-slate-500">
-            {loading
-              ? "Зареждаме…"
-              : filter === "abandoned"
-                ? "Никой не е оставил имейл без да поръча в този период."
-                : "Няма колички за този период."}
-          </p>
-        ) : (
-          <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-            {paged.items.map((cart) => (
-              <CartRow key={cart.id} cart={cart} onEmail={() => setSelected(cart)} />
-            ))}
-          </ul>
-        )}
-        <Pager paged={paged} unit="колички" className="mt-0" />
       </section>
 
       {selected ? (
@@ -355,9 +320,9 @@ function TestStep({ done, label, at }: { done: boolean; label: string; at?: stri
 
 function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <article className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
+    <article className={card}>
+      <p className="text-sm text-slate-500">{label}</p>
+      <p className="mt-1 text-xl font-semibold tracking-tight tabular-nums text-slate-950 sm:text-2xl">{value}</p>
       <p className="mt-1 text-xs text-slate-400">{hint}</p>
     </article>
   );
@@ -393,7 +358,7 @@ function CartRow({ cart, onEmail }: { cart: CartSession; onEmail: () => void }) 
         <button
           type="button"
           onClick={onEmail}
-          className="h-9 justify-self-start rounded-lg bg-slate-900 px-4 text-sm font-medium text-white sm:justify-self-end"
+          className={cart.emailsSent > 0 ? btn.secondary : btn.primary}
         >
           {cart.emailsSent > 0 ? "Пиши пак" : "Изпрати имейл"}
         </button>
@@ -493,6 +458,14 @@ function EmailDialog({
     };
   }, [cart.id, template, subject, message, promoCode]);
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   async function send() {
     setBusy(true);
     setError("");
@@ -509,14 +482,14 @@ function EmailDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/40 p-4">
-      <div className="grid w-full max-w-4xl gap-4 rounded-2xl bg-white p-5 shadow-xl md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/40 p-4">
+      <div role="dialog" aria-modal="true" aria-label="Писмо за количката" className="mx-auto grid w-full max-w-4xl gap-4 rounded-2xl bg-white p-5 shadow-xl md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <div className="grid content-start gap-3">
           <div>
             <p className="text-lg font-semibold">Писмо за количката</p>
             <p className="mt-1 break-all text-sm text-slate-500">До {cart.email}</p>
           </div>
-          <label className="text-sm text-slate-700">
+          <label className={fieldLabel}>
             Шаблон
             <select className={field} value={template} onChange={(event) => setTemplate(event.target.value as CartTemplate)}>
               {cartTemplates.map((item) => (
@@ -529,7 +502,7 @@ function EmailDialog({
           <p className="text-xs text-slate-400">{cartTemplates.find((item) => item.id === template)?.hint}</p>
           {template === "custom" ? (
             <>
-              <label className="text-sm text-slate-700">
+              <label className={fieldLabel}>
                 Тема
                 <input
                   className={field}
@@ -538,7 +511,7 @@ function EmailDialog({
                   onChange={(event) => setSubject(event.target.value)}
                 />
               </label>
-              <label className="text-sm text-slate-700">
+              <label className={fieldLabel}>
                 Текст
                 <textarea
                   className={field}
@@ -552,7 +525,7 @@ function EmailDialog({
           ) : null}
           {template === "sale-20" ? null : (
             <>
-              <label className="text-sm text-slate-700">
+              <label className={fieldLabel}>
                 Промокод (по желание)
                 <input
                   className={`${field} uppercase`}
@@ -571,7 +544,7 @@ function EmailDialog({
             </p>
             <div className="flex gap-2">
               <input
-                className={`${field} mt-0`}
+                className={field.replace("mt-1.5", "mt-0")}
                 type="email"
                 placeholder="твоят имейл"
                 value={testTo}
@@ -581,7 +554,7 @@ function EmailDialog({
                 type="button"
                 disabled={testing || !testTo.includes("@")}
                 onClick={sendTest}
-                className="h-10 shrink-0 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 disabled:opacity-50"
+                className={`shrink-0 ${btn.secondary}`}
               >
                 {testing ? "Праща…" : "Прати тест"}
               </button>
@@ -600,16 +573,16 @@ function EmailDialog({
             ) : null}
             {waitingForTest ? <p className="text-xs text-slate-400">Отвори писмото в пощата си. Отметките се обновяват сами.</p> : null}
           </div>
-          {error ? <p className="text-sm text-rose-700">{error}</p> : null}
+          {error ? <Notice tone="error">{error}</Notice> : null}
           <div className="mt-1 flex justify-end gap-2">
-            <button type="button" onClick={onClose} className="h-9 rounded-lg px-3 text-sm text-slate-600">
+            <button type="button" onClick={onClose} className={btn.quiet}>
               Назад
             </button>
             <button
               type="button"
               disabled={busy}
               onClick={send}
-              className="h-9 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60"
+              className={btn.primary}
             >
               {busy ? "Изпраща се…" : "Изпрати"}
             </button>

@@ -5,6 +5,7 @@ import { Loader, Spinner } from "@/components/Loader";
 import { API_URL } from "@/lib/api";
 import { demoMode } from "@/lib/demo";
 import { api, readToken } from "@/lib/session";
+import { btn, card, input, Notice, PageHeader } from "./ui";
 
 type AuditSettings = {
   eik: string;
@@ -19,7 +20,7 @@ type SettingsResponse = { settings: AuditSettings; mailConfigured: boolean };
 type SaveResponse = { settings: AuditSettings; problem?: string | null };
 type FileKind = "xml" | "xlsx" | "both";
 
-const field = "h-10 w-full rounded-lg border border-slate-200 px-3 text-sm";
+const field = input.replace("mt-1.5", "mt-0");
 const EMAIL_KEY = "rosi-accountant-email";
 
 function pad(value: number) {
@@ -210,39 +211,90 @@ export function NapAuditPanel() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <h1 className="text-2xl font-semibold tracking-tight">Одиторски файл за НАП</h1>
-      <p className="mt-2 text-sm text-slate-500">
-        Месечен файл по Приложение № 38 към Наредба Н-18. Влизат поръчките, доставени през месеца, а връщанията са отделно. Подава се в портала на НАП от 1-во до 15-о число на следващия месец.
-      </p>
-      {error ? <p className="mt-3 text-sm text-rose-700">{error}</p> : null}
-      {notice ? <p className="mt-3 text-sm text-teal-800">{notice}</p> : null}
+      <PageHeader title="НАП файл" hint="Месечен одиторски файл по Приложение № 38 към Наредба Н-18. Подава се в портала на НАП от 1-во до 15-о число на следващия месец. Влизат поръчките, доставени през месеца, а връщанията са отделно." />
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      {notice ? <Notice tone="success">{notice}</Notice> : null}
       {loading ? <Loader label="Зареждаме настройките…" className="py-10" /> : null}
 
+      <section className={`mt-5 ${card}`}>
+        <h2 className="text-base font-semibold">1. Избери месец</h2>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <label className="text-sm font-medium text-slate-700">
+            Месец
+            <input className={`${field} mt-1`} type="month" value={month} onChange={(event) => pickMonth(event.target.value)} />
+          </label>
+          <label className="text-sm font-medium text-slate-700">
+            От
+            <input className={`${field} mt-1`} type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+          </label>
+          <label className="text-sm font-medium text-slate-700">
+            До
+            <input className={`${field} mt-1`} type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+          </label>
+        </div>
+
+        <h2 className="mt-6 text-base font-semibold">2. Свали файловете</h2>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {([
+            ["both", "Двата файла"],
+            ["xml", "Само XML за НАП"],
+            ["xlsx", "Само Excel"],
+          ] as [FileKind, string][]).map(([kind, label]) => (
+            <button
+              key={kind}
+              type="button"
+              disabled={busy !== ""}
+              onClick={() => download(kind)}
+              className={kind === "both" ? btn.primary : btn.secondary}
+            >
+              {busy === kind ? <Spinner /> : null}
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-slate-500">XML-ът се качва в НАП. Excel-ът е за счетоводството и не се подава.</p>
+
+        <form onSubmit={send} className="mt-5 border-t border-slate-100 pt-4">
+          <h2 className="text-base font-semibold">Или ги изпрати на счетоводителя</h2>
+          {!loading && !mailConfigured ? (
+            <p className="mt-1 text-sm text-amber-700">Пощата на магазина не е настроена. Свалете двата файла и ги изпратете ръчно.</p>
+          ) : null}
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <input className={field} type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Имейл на счетоводителя" />
+            <button type="submit" disabled={busy !== ""} className={`shrink-0 ${btn.primary}`}>
+              {busy === "send" ? <Spinner /> : null}
+              Изпрати двата файла
+            </button>
+          </div>
+        </form>
+      </section>
+
       {settings ? (
-        <form onSubmit={save} className="mt-5 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-          <h2 className="text-sm font-medium">Данни на магазина</h2>
+        <details className={`mt-4 ${card}`}>
+          <summary className="cursor-pointer text-base font-semibold">Данни на магазина</summary>
+          <form onSubmit={save} className="mt-4">
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="text-sm text-slate-600">
+            <label className="text-sm font-medium text-slate-700">
               ЕИК
               <input className={`${field} mt-1`} inputMode="numeric" value={settings.eik} readOnly title="От регистрацията в НАП" />
             </label>
-            <label className="text-sm text-slate-600">
+            <label className="text-sm font-medium text-slate-700">
               ДДС номер
               <input className={`${field} mt-1`} value={settings.vatNumber} onChange={(event) => update({ vatNumber: event.target.value })} placeholder="BG… — ЕИК се взима от него, ако е празен" />
             </label>
-            <label className="text-sm text-slate-600">
+            <label className="text-sm font-medium text-slate-700">
               Номер на е-магазина
               <input className={`${field} mt-1`} value={settings.eShopNumber} readOnly title="От регистрацията по Приложение № 33" />
             </label>
-            <label className="text-sm text-slate-600">
+            <label className="text-sm font-medium text-slate-700">
               Домейн
               <input className={`${field} mt-1`} value={settings.domainName} readOnly title="От регистрацията по Приложение № 33" />
             </label>
-            <label className="text-sm text-slate-600">
+            <label className="text-sm font-medium text-slate-700">
               Доставчик на платежни услуги (proc_id)
               <input className={`${field} mt-1`} value={settings.procId} onChange={(event) => update({ procId: event.target.value })} placeholder="IE3206488LH (Stripe)" />
             </label>
-            <label className="text-sm text-slate-600">
+            <label className="text-sm font-medium text-slate-700">
               ДДС ставка, %
               <input
                 className={`${field} mt-1`}
@@ -256,64 +308,13 @@ export function NapAuditPanel() {
               />
             </label>
           </div>
-          <button type="submit" disabled={busy !== ""} className="mt-3 inline-flex h-10 items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm text-white disabled:opacity-70">
+          <button type="submit" disabled={busy !== ""} className={`mt-3 ${btn.primary}`}>
             {busy === "save" ? <Spinner /> : null}
             Запази
           </button>
-        </form>
+          </form>
+        </details>
       ) : null}
-
-      <section className="mt-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-        <h2 className="text-sm font-medium">Период</h2>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          <label className="text-sm text-slate-600">
-            Месец
-            <input className={`${field} mt-1`} type="month" value={month} onChange={(event) => pickMonth(event.target.value)} />
-          </label>
-          <label className="text-sm text-slate-600">
-            От
-            <input className={`${field} mt-1`} type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
-          </label>
-          <label className="text-sm text-slate-600">
-            До
-            <input className={`${field} mt-1`} type="date" value={to} onChange={(event) => setTo(event.target.value)} />
-          </label>
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          {([
-            ["xml", "Само XML"],
-            ["xlsx", "Само Excel"],
-            ["both", "Двата файла"],
-          ] as [FileKind, string][]).map(([kind, label]) => (
-            <button
-              key={kind}
-              type="button"
-              disabled={busy !== ""}
-              onClick={() => download(kind)}
-              className="inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm ring-1 ring-slate-300 disabled:opacity-70"
-            >
-              {busy === kind ? <Spinner /> : null}
-              {label}
-            </button>
-          ))}
-        </div>
-        <p className="mt-2 text-xs text-slate-500">XML-ът се качва в НАП. Excel-ът е за счетоводството и не се подава.</p>
-
-        <form onSubmit={send} className="mt-5 border-t border-slate-100 pt-4">
-          <h2 className="text-sm font-medium">Изпрати на счетоводителя</h2>
-          {!loading && !mailConfigured ? (
-            <p className="mt-1 text-sm text-amber-700">Пощата на магазина не е настроена. Свалете двата файла и ги изпратете ръчно.</p>
-          ) : null}
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-            <input className={field} type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Имейл на счетоводителя" />
-            <button type="submit" disabled={busy !== ""} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm text-white disabled:opacity-70">
-              {busy === "send" ? <Spinner /> : null}
-              Изпрати двата файла
-            </button>
-          </div>
-        </form>
-      </section>
     </div>
   );
 }

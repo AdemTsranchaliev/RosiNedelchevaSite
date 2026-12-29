@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Spinner } from "@/components/Loader";
 import { api } from "@/lib/session";
 import { FilterSelect, matches, Pager, SearchBox, usePaged } from "./ListControls";
+import { btn, card, Empty, Notice, PageHeader, Tabs } from "./ui";
 
 type Count = { label: string; count: number };
 type Stats = {
@@ -41,7 +42,6 @@ type Detail = { visitor: Visitor; events: VisitEvent[]; carts: Cart[]; orders: V
 
 type Filter = "all" | "returning" | "known" | "cart";
 
-const card = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 
 const ranges = [
   { id: 1, label: "Днес" },
@@ -192,39 +192,16 @@ export function VisitorsPanel() {
   const pageMax = Math.max(1, ...(stats?.pages.map((item) => item.count) ?? [1]));
 
   return (
-    <div className="grid gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Посетители</h1>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Само посетители, разрешили аналитичните бисквитки. Историята се пази 90 дни.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-slate-200 bg-white p-0.5">
-            {ranges.map((range) => (
-              <button
-                key={range.id}
-                type="button"
-                onClick={() => pick({ days: range.id })}
-                className={`h-8 rounded-md px-3 text-sm ${days === range.id ? "bg-slate-900 text-white" : "text-slate-600"}`}
-              >
-                {range.label}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={refresh}
-            className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700"
-          >
-            {loading ? <Spinner className="h-4 w-4" /> : null}
-            Обнови
-          </button>
-        </div>
-      </header>
+    <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-5">
+      <PageHeader title="Посетители" hint="Само хората, разрешили аналитичните бисквитки. Историята се пази 90 дни.">
+        <Tabs label="Период" value={days} onChange={(next) => pick({ days: next })} options={ranges} />
+        <button type="button" onClick={refresh} className={btn.secondary}>
+          {loading ? <Spinner className="h-4 w-4" /> : null}
+          Обнови
+        </button>
+      </PageHeader>
 
-      {error ? <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <Stat label="Уникални посетители" value={stats?.visitors ?? 0} hint="различни браузъри" />
@@ -236,18 +213,18 @@ export function VisitorsPanel() {
 
       {stats && days > 1 ? (
         <section className={card}>
-          <h2 className="text-lg font-semibold">Посетители по дни</h2>
+          <h2 className="text-base font-semibold">Посетители по дни</h2>
           <DailyChart days={days} rows={stats.days} />
         </section>
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className={card}>
-          <h2 className="text-lg font-semibold">Откъде идват</h2>
+          <h2 className="text-base font-semibold">Откъде идват</h2>
           <BarList items={stats?.sources ?? []} max={sourceMax} unit="посещения" empty="Още няма посещения." />
         </section>
         <section className={card}>
-          <h2 className="text-lg font-semibold">Най-гледани страници</h2>
+          <h2 className="text-base font-semibold">Най-гледани страници</h2>
           <BarList
             items={(stats?.pages ?? []).map((item) => ({ ...item, label: pageName(item.label) }))}
             max={pageMax}
@@ -258,20 +235,7 @@ export function VisitorsPanel() {
       </div>
 
       <section className="grid gap-3">
-        <div className="flex flex-wrap gap-2">
-          {filters.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => pick({ filter: item.id })}
-              className={`h-9 rounded-full border px-4 text-sm ${
-                filter === item.id ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        <Tabs label="Покажи" value={filter} onChange={(next) => pick({ filter: next })} options={filters} className="w-fit" />
         <div className="flex flex-wrap gap-2">
           <SearchBox value={query} onChange={setQuery} placeholder="Търсене по име, имейл, поръчка или №" className="min-w-56 flex-1" />
           <FilterSelect
@@ -288,11 +252,9 @@ export function VisitorsPanel() {
           />
         </div>
         {shown.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-8 text-center text-sm text-slate-500">
-            {loading ? "Зареждаме…" : "Няма посетители за този период."}
-          </p>
+          <Empty>{loading ? "Зареждаме…" : "Няма посетители за този период."}</Empty>
         ) : (
-          <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200">
             {paged.items.map((visitor) => (
               <li key={visitor.id}>
                 <button
@@ -346,9 +308,9 @@ function perVisitor(total = 0, count = 0, suffix: string) {
 
 function Stat({ label, value, hint }: { label: string; value: number; hint: string }) {
   return (
-    <article className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{value.toLocaleString("bg-BG")}</p>
+    <article className={card}>
+      <p className="text-sm text-slate-500">{label}</p>
+      <p className="mt-1 text-xl font-semibold tracking-tight tabular-nums text-slate-950 sm:text-2xl">{value.toLocaleString("bg-BG")}</p>
       <p className="mt-1 text-xs text-slate-400">{hint}</p>
     </article>
   );
@@ -487,12 +449,12 @@ function VisitorDrawer({ id, onClose }: { id: number; onClose: () => void }) {
               </p>
             ) : null}
           </div>
-          <button type="button" onClick={onClose} className="h-9 shrink-0 rounded-lg px-3 text-sm text-slate-600">
+          <button type="button" onClick={onClose} className={btn.quiet}>
             Затвори
           </button>
         </div>
         <div className="grid flex-1 content-start gap-5 overflow-y-auto px-5 py-5">
-          {error ? <p className="text-sm text-rose-700">{error}</p> : null}
+          {error ? <Notice tone="error">{error}</Notice> : null}
           {!detail && !error ? (
             <p className="flex items-center gap-2 text-sm text-slate-500">
               <Spinner /> Зареждаме…
