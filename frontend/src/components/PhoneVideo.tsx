@@ -54,25 +54,24 @@ export function PhoneVideo() {
     <section className="overflow-hidden bg-ink text-paper">
       <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-14 sm:px-8 md:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] md:gap-16 md:py-20 lg:gap-24">
         <div className="order-2 max-w-xl md:order-1">
-          <p className="text-[11px] font-medium uppercase tracking-[0.28em] text-accent-soft">От картите</p>
-          <h2 className="mt-4 font-display text-[2.6rem] leading-[1.02] tracking-tight sm:text-5xl lg:text-[3.4rem]">
+          <h2 className="font-display text-[2.6rem] font-medium leading-[1.02] tracking-tight sm:text-5xl lg:text-[3.4rem]">
             Един въпрос.
             <span className="mt-1 block">Малко тишина.</span>
           </h2>
-          <p className="mt-6 max-w-md text-[15px] font-light leading-relaxed text-paper/75">
-            Сто карти в шест раздела. На всяка има въпрос, насока и покана да забележиш
+          <p className="mt-6 max-w-md text-[17px] leading-relaxed text-paper/90">
+            На всяка карта има въпрос, насока и покана да забележиш
             какво се случва — в мисълта, в тялото, в навика. Няма грешен отговор.
           </p>
           <blockquote className="mt-8 max-w-sm border-l border-accent-soft/70 pl-5 font-display text-[1.65rem] leading-[1.2] tracking-tight sm:text-[1.85rem]">
             Ако тревожността можеше да говори, какво би искала да ти каже?
           </blockquote>
-          <p className="mt-3 text-[11px] font-medium uppercase tracking-[0.2em] text-paper/55">
+          <p className="mt-3 text-[15px] text-paper/80">
             Карта · Раздел 1
           </p>
         </div>
 
         <div className="relative order-1 mx-auto w-full max-w-[20rem] md:order-2">
-          <div ref={frameRef} className="relative aspect-[9/16] overflow-hidden bg-ink/40">
+          <div ref={frameRef} className="relative aspect-[9/16] overflow-hidden rounded-3xl bg-ink/40">
             <video
               ref={videoRef}
               className="h-full w-full object-cover"

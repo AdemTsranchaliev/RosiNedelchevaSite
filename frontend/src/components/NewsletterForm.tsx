@@ -43,7 +43,7 @@ export function NewsletterResult({ email, sent }: { email: string; sent: boolean
 
 export function NewsletterConsent({ className = "" }: { className?: string }) {
   return (
-    <p className={`text-[12px] font-light leading-relaxed text-mute ${className}`}>
+    <p className={`text-[13px] leading-relaxed text-ink-soft ${className}`}>
       С изпращането на имейла се съгласявате да получавате маркетингови съобщения по имейл. Може да се отпишете по всяко време с линка в писмата.{" "}
       <Link href="/poveritelnost" className="underline underline-offset-2 transition hover:text-ink">
         Поверителност
@@ -74,14 +74,14 @@ export function NewsletterForm() {
   }
 
   return (
-    <section className="border-t border-line bg-paper-2" aria-labelledby="newsletter-title">
-      <div className="mx-auto grid max-w-6xl items-center gap-8 px-5 py-14 md:px-8 md:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)] lg:gap-16">
+    <section className="border-t border-line bg-card-gold/50" aria-labelledby="newsletter-title">
+      <div className="mx-auto grid max-w-6xl items-center gap-5 px-5 py-10 sm:gap-8 md:px-8 md:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)] lg:gap-16">
         <div>
-          <h2 id="newsletter-title" className="max-w-md font-display text-[2rem] leading-[1.08] tracking-tight text-ink md:text-4xl">
-            Бюлетин
+          <h2 id="newsletter-title" className="max-w-md font-display text-4xl font-medium leading-tight tracking-tight text-ink">
+            15% отстъпка по имейл
           </h2>
-          <p className="mt-4 max-w-sm text-sm font-light leading-relaxed text-ink-soft">
-            Запишете се и ще ви изпратим на имейла код за 15% отстъпка за картите.
+          <p className="mt-3 max-w-md text-[17px] leading-relaxed text-ink">
+            Запишете се за бюлетина и ще ви изпратим код за отстъпка за картите.
           </p>
         </div>
 
@@ -92,7 +92,7 @@ export function NewsletterForm() {
           </div>
         ) : (
           <form onSubmit={onSubmit} className="w-full max-w-md lg:max-w-none">
-            <label htmlFor="newsletter-email" className="text-[11px] font-medium uppercase tracking-[0.16em] text-mute">
+            <label htmlFor="newsletter-email" className="text-[15px] font-semibold text-ink">
               Имейл
             </label>
             <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -104,14 +104,14 @@ export function NewsletterForm() {
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="name@email.com"
-                className="h-12 min-w-0 flex-1 border-b border-line bg-transparent text-[15px] text-ink outline-none transition placeholder:text-mute/70 focus:border-accent"
+                className="h-14 min-w-0 shrink-0 rounded-full border border-ink/35 bg-paper px-6 text-base text-ink outline-none transition placeholder:text-ink-soft focus:border-ink focus:ring-2 focus:ring-ink/20 sm:flex-1 sm:shrink"
               />
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex h-12 shrink-0 items-center justify-center bg-clay px-7 text-[11px] font-medium uppercase tracking-[0.2em] text-paper transition hover:bg-ink disabled:opacity-60"
+                className="inline-flex h-14 shrink-0 items-center justify-center rounded-full bg-clay px-8 text-[15px] font-semibold text-paper transition hover:bg-ink disabled:opacity-60"
               >
-                {busy ? "Запис…" : "Запис"}
+                {busy ? "Изпращане…" : "Изпрати ми код"}
               </button>
             </div>
             {note ? (

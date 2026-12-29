@@ -629,3 +629,20 @@ body {
     opacity: 0;
   }
 }
+
+/* Home page blocks slide up slightly while scrolling. Browsers without scroll timelines show them as they are. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .scroll-rise > section:not(:first-of-type) > div {
+      animation: scroll-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+}
+
+@keyframes scroll-rise {
+  from {
+    transform: translateY(32px);
+  }
+}

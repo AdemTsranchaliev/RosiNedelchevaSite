@@ -39,8 +39,8 @@ function NavLink({
       href={href}
       onClick={onClick}
       aria-current={active ? "page" : undefined}
-      className={`group relative whitespace-nowrap py-1 text-[11px] font-medium uppercase tracking-[0.14em] transition xl:text-[12px] xl:tracking-[0.16em] ${
-        active ? "text-ink" : "text-mute hover:text-ink"
+      className={`group relative whitespace-nowrap py-1 text-[15px] font-medium transition ${
+        active ? "text-ink" : "text-ink-soft hover:text-ink"
       }`}
     >
       {label}
@@ -159,6 +159,15 @@ export function Header() {
             )}
           </button>
 
+          {isActive(pathname, "/karti") ? null : (
+            <Link
+              href="/karti"
+              className="mx-1 inline-flex h-10 items-center rounded-full bg-clay px-4 text-sm font-semibold text-paper transition hover:bg-ink sm:px-5 lg:mr-0 lg:ml-3"
+            >
+              Поръчай
+            </Link>
+          )}
+
           <button
             type="button"
             className="grid h-11 w-11 place-items-center text-ink lg:hidden"
@@ -202,8 +211,8 @@ export function Header() {
                     key={link.href}
                     href={link.href}
                     aria-current={active ? "page" : undefined}
-                    className={`flex items-center gap-3 border-b border-line py-3.5 text-[15px] last:border-b-0 ${
-                      active ? "font-medium text-ink" : "font-light text-ink-soft"
+                    className={`flex items-center gap-3 border-b border-line py-4 text-[17px] last:border-b-0 ${
+                      active ? "font-semibold text-ink" : "text-ink"
                     }`}
                   >
                     <span className={`h-px w-4 shrink-0 bg-accent ${active ? "opacity-100" : "opacity-0"}`} />

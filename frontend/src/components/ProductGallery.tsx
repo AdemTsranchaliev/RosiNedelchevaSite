@@ -6,6 +6,11 @@ import { product, siteImages } from "@/lib/content";
 
 const gallery = [
   {
+    src: product.imageFan,
+    alt: "Картите, подредени на ветрило",
+    fit: "object-cover",
+  },
+  {
     src: product.imagePackage,
     alt: "Кутия — Справяне с тревожността",
     fit: "object-contain",
@@ -23,11 +28,6 @@ const gallery = [
   {
     src: siteImages.cardsDetail,
     alt: "Детайл от терапевтичните карти",
-    fit: "object-cover",
-  },
-  {
-    src: product.imageFan,
-    alt: "Картите, подредени на ветрило",
     fit: "object-cover",
   },
 ];
@@ -100,7 +100,7 @@ export function ProductGallery() {
 
   return (
     <div className="min-w-0">
-      <div className="relative min-w-0 ring-1 ring-ink/10">
+      <div className="relative min-w-0 overflow-hidden rounded-3xl ring-1 ring-ink/10">
         <div
           className="w-full cursor-grab overflow-hidden bg-paper-2 active:cursor-grabbing"
           style={{ touchAction: "pan-y" }}
@@ -149,7 +149,7 @@ export function ProductGallery() {
           <Chevron direction="right" />
         </button>
 
-        <p className="pointer-events-none absolute bottom-3 left-3 bg-paper/85 px-2.5 py-1 text-[10px] font-medium tracking-[0.18em] text-ink backdrop-blur-sm">
+        <p className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-paper/90 px-3 py-1 text-[13px] font-medium text-ink backdrop-blur-sm">
           {active + 1} / {gallery.length}
         </p>
       </div>
@@ -161,7 +161,7 @@ export function ProductGallery() {
             type="button"
             role="tab"
             onClick={() => setActive(index)}
-            className={`relative aspect-[3/2] overflow-hidden bg-paper-2 ring-1 transition duration-300 ${
+            className={`relative aspect-[3/2] overflow-hidden rounded-xl bg-paper-2 ring-2 transition duration-300 ${
               index === active ? "opacity-100 ring-ink" : "opacity-75 ring-transparent hover:opacity-100"
             }`}
             aria-label={`Снимка ${index + 1}`}

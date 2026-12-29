@@ -17,6 +17,12 @@ const points = [
   { icon: IconHandsHeart, text: product.highlights[3] },
 ];
 
+const boxContents = [
+  points[0],
+  points[1],
+  { icon: IconFlower, text: "Аудиозапис с водени практики, достъпен с QR код" },
+];
+
 export function ProductBuyPanel({
   showPrice = false,
   titleLevel = "h2",
@@ -33,13 +39,26 @@ export function ProductBuyPanel({
   const catalog = useCatalog();
   const Title = titleLevel;
 
+  const list = (
+    <ul className={canAdd ? "mt-7 space-y-4" : "mt-5 space-y-3"}>
+      {(canAdd ? points : boxContents).map(({ icon: Icon, text }) => (
+        <li key={text} className="flex items-center gap-3">
+          <Icon className="h-11 w-11 shrink-0 text-ink" />
+          <span className={`leading-snug text-ink ${canAdd ? "text-sm font-light" : "text-base"}`}>{text}</span>
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <div className={editorial ? "w-full max-w-lg" : canAdd ? "max-w-md" : "w-full"}>
-      <p className={`text-[11px] font-medium uppercase tracking-[0.24em] ${editorial || !canAdd ? "text-accent" : "text-mute"}`}>
-        {editorial ? "Терапевтични карти" : canAdd ? "Поръчка" : "Комплектът"}
-      </p>
+      {canAdd ? (
+        <p className={`text-[11px] font-medium uppercase tracking-[0.24em] ${editorial ? "text-accent" : "text-mute"}`}>
+          {editorial ? "Терапевтични карти" : "Поръчка"}
+        </p>
+      ) : null}
       <Title
-        className={`mt-3 font-display tracking-tight text-ink ${
+        className={`font-display tracking-tight text-ink ${canAdd ? "mt-3" : "font-medium"} ${
           editorial
             ? "text-[2.65rem] leading-[0.96] sm:text-5xl lg:text-[3.4rem]"
             : canAdd
@@ -47,13 +66,14 @@ export function ProductBuyPanel({
               : "text-[2rem] leading-[1.05] sm:text-[2.35rem]"
         }`}
       >
-        {product.title}
+        {canAdd ? product.title : "Какво има в кутията"}
       </Title>
-      {editorial || !canAdd ? (
-        <p className={`max-w-md font-light leading-relaxed text-ink-soft ${editorial ? "mt-4 text-[15px]" : "mt-3 text-sm"}`}>
+      {editorial ? (
+        <p className="mt-4 max-w-md text-[15px] font-light leading-relaxed text-ink-soft">
           {product.subtitle}
         </p>
       ) : null}
+      {canAdd ? null : list}
       {showPrice ? (
         <div className={canAdd ? "mt-5" : "mt-6"}>
           <SalePrice
@@ -66,16 +86,7 @@ export function ProductBuyPanel({
           {canAdd ? <ReviewSummaryLine /> : null}
         </div>
       ) : null}
-      {canAdd ? (
-        <ul className="mt-7 space-y-4">
-          {points.map(({ icon: Icon, text }) => (
-            <li key={text} className="flex items-center gap-3">
-              <Icon className="h-11 w-11 shrink-0 text-ink" />
-              <span className="text-sm font-light leading-snug text-ink">{text}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {canAdd ? list : null}
 
       {canAdd ? (
         <div className="mt-8 flex flex-col gap-3 border-t border-line pt-6 min-[420px]:flex-row min-[420px]:items-stretch">
@@ -109,13 +120,17 @@ export function ProductBuyPanel({
       ) : (
         <Link
           href="/karti"
-          className="mt-8 flex h-12 w-full items-center justify-center bg-clay px-8 text-[11px] font-medium uppercase tracking-[0.2em] text-paper transition duration-300 hover:bg-ink"
+          className="mt-6 flex h-14 w-full items-center justify-center rounded-full bg-clay px-8 text-[15px] font-semibold text-paper transition duration-300 hover:bg-ink"
         >
           Поръчай
         </Link>
       )}
 
-      <p className="mt-4 flex items-start gap-3 text-xs font-light leading-relaxed text-ink-soft">
+      <p
+        className={`mt-4 flex items-start gap-3 leading-relaxed ${
+          canAdd ? "text-xs font-light text-ink-soft" : "text-[15px] text-ink"
+        }`}
+      >
         <IconTruck className="mt-0.5 h-5 w-5 shrink-0 text-ink" />
         <span>{product.shippingNote}</span>
       </p>
