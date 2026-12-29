@@ -334,6 +334,95 @@ export function IconTurn({ className = "h-6 w-6" }: IconProps) {
   );
 }
 
+export function IconChat({ className = "h-6 w-6" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M12 9h24a4 4 0 0 1 4 4v15a4 4 0 0 1-4 4H23l-9 8v-8h-2a4 4 0 0 1-4-4V13a4 4 0 0 1 4-4Z" />
+      <path d="M16 18h16M16 24h10" />
+    </svg>
+  );
+}
+
+export function IconMic({ className = "h-6 w-6" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <rect x="18" y="7" width="12" height="21" rx="6" />
+      <path d="M11 23a13 13 0 0 0 26 0M24 36v5M17 41h14" />
+    </svg>
+  );
+}
+
+export function IconMountain({ className = "h-6 w-6" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M5 38 18 16l8 13 5-7 12 16H5Z" />
+      <circle cx="34" cy="13" r="4" />
+    </svg>
+  );
+}
+
+export function IconArrow({ className = "h-6 w-6" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M10 24h28M27 13l11 11-11 11" />
+    </svg>
+  );
+}
+
+export function IconMail({ className = "h-6 w-6" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <rect x="7" y="11" width="34" height="26" rx="4" />
+      <path d="m8 14 16 13 16-13" />
+    </svg>
+  );
+}
+
 export const sectionIcons = [
   IconLeaf,
   IconFlower,

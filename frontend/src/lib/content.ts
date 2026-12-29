@@ -60,8 +60,11 @@ export const product = {
   currency: "€",
   compareAtPrice: null as number | null,
   priceNote: "Безплатна доставка с BOX NOW",
-  shippingNote:
-    "BOX NOW до автомат: безплатно, плащане с карта. Еконт до офис или адрес: доставката се заплаща, с карта или наложен платеж. Срок: 1–3 работни дни.",
+  shippingOptions: [
+    { courier: "BOX NOW", text: "до автомат, безплатно. Плащане с карта." },
+    { courier: "Еконт", text: "до офис или адрес, доставката се заплаща. С карта или наложен платеж." },
+  ],
+  shippingTime: "Срок: 1–3 работни дни.",
   highlights: [
     "100 карти",
     "6 раздела с въпроси, насоки и техники",
@@ -268,22 +271,22 @@ export const about = {
     {
       title: "Индивидуални сесии",
       text: "Работим заедно по теми като стрес, тревожност, личностно развитие, житейски трудности и взаимоотношения — на живо и онлайн.",
-      icon: publicPath("/images/icons/writing.svg"),
+      contactTopic: "sesiya",
     },
     {
       title: "Лекции и уъркшопи",
       text: "Събития, насочени към психичното здраве, емоционалната интелигентност и личностното развитие.",
-      icon: publicPath("/images/icons/speaking.svg"),
+      contactTopic: "sabitie",
     },
     {
       title: "Групова терапия",
       text: "Чрез споделяне и взаимна обратна връзка се развиват осъзнавания, усещане за принадлежност и междуличностни умения.",
-      icon: publicPath("/images/icons/reading.svg"),
+      contactTopic: "sesiya",
     },
     {
       title: "Ритрийти",
       text: "Интензивни преживелищни програми, които съчетават терапия, природа и личностно израстване.",
-      icon: publicPath("/images/icons/listening.svg"),
+      contactTopic: "sabitie",
     },
   ],
   topics: ["Бърнаут", "Депресии", "Емоционално хранене", "Женска и мъжка енергия"],

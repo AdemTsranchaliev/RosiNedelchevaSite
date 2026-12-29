@@ -1,147 +1,151 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { site } from "@/lib/content";
 import { api } from "@/lib/session";
 
 const topics = ["Картите", "Сесия", "Събитие", "Друго"] as const;
+type Topic = (typeof topics)[number];
 
-export function ContactForm() {
-  const [topic, setTopic] = useState<(typeof topics)[number]>("Картите");
+const linkedTopics: Record<string, Topic> = { sesiya: "Сесия", sabitie: "Събитие" };
+
+const placeholders: Record<Topic, string> = {
+  Картите: "Интересувам се от картите...",
+  Сесия: "Бих искал/а да запазя сесия...",
+  Събитие: "Интересувам се от събитие...",
+  Друго: "Вашето съобщение...",
+};
+
+const field =
+  "mt-2 w-full border border-ink/35 bg-paper text-base text-ink outline-none transition placeholder:text-ink-soft focus:border-ink focus:ring-2 focus:ring-ink/20";
+
+/** Opens on the topic named in the link, for example from a service on the about page. */
+export function ContactFormForTopic() {
+  const linked = useSearchParams().get("tema") ?? "";
+  return <ContactForm key={linked} initialTopic={linkedTopics[linked]} />;
+}
+
+export function ContactForm({ initialTopic = "Картите" }: { initialTopic?: Topic }) {
+  const [topic, setTopic] = useState<Topic>(initialTopic);
   const [error, setError] = useState("");
-  const [opened, setOpened] = useState(false);
+  const [status, setStatus] = useState<"idle" | "busy" | "sent" | "mail">("idle");
 
-  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     const name = String(data.get("name") ?? "").trim();
     const email = String(data.get("email") ?? "").trim();
     const message = String(data.get("message") ?? "").trim();
+    setStatus("idle");
 
     if (!name || !email || !message) {
-      setOpened(false);
       setError("Попълнете име, имейл и съобщение.");
       return;
     }
-
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setOpened(false);
       setError("Въведете валиден имейл.");
       return;
     }
 
-    const form = event.currentTarget;
-    api("/api/messages", {
-      method: "POST",
-      body: JSON.stringify({ name, email, topic, message }),
-    })
-      .then(() => {
-        setError("");
-        setOpened(true);
-        form.reset();
-      })
-      .catch(() => {
-        const body = [`Име: ${name}`, `Имейл: ${email}`, `Тема: ${topic}`, "", message].join("\n");
-        const href = `${site.emailHref}?subject=${encodeURIComponent(`Запитване — ${topic}`)}&body=${encodeURIComponent(body)}`;
-        window.location.href = href;
-        setError("");
-        setOpened(true);
-      });
+    setError("");
+    setStatus("busy");
+    try {
+      await api("/api/messages", { method: "POST", body: JSON.stringify({ name, email, topic, message }) });
+      form.reset();
+      setStatus("sent");
+    } catch {
+      // The text stays in the form and is also handed to the visitor's own mail app.
+      const body = [`Име: ${name}`, `Имейл: ${email}`, `Тема: ${topic}`, "", message].join("\n");
+      window.location.href = `${site.emailHref}?subject=${encodeURIComponent(`Запитване — ${topic}`)}&body=${encodeURIComponent(body)}`;
+      setStatus("mail");
+    }
   }
 
   return (
     <form onSubmit={onSubmit} noValidate>
-      <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-accent">Пишете ми</p>
-      <h2 className="mt-3 font-display text-3xl tracking-tight md:text-4xl">Запитване</h2>
-      <p className="mt-3 max-w-md text-sm font-light leading-relaxed text-ink-soft">
-        Изберете тема и оставете съобщение. Писмото се отваря във вашата поща, готово за изпращане.
-      </p>
+      <h2 className="font-display text-3xl font-medium leading-tight tracking-tight md:text-4xl">Запитване</h2>
 
-      <div className="mt-8 grid gap-5 sm:grid-cols-2">
+      <fieldset className="mt-5">
+        <legend className="text-[15px] font-semibold">За какво става дума?</legend>
+        <div className="mt-2.5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          {topics.map((item) => (
+            <button
+              key={item}
+              type="button"
+              aria-pressed={item === topic}
+              onClick={() => setTopic(item)}
+              className={`h-12 rounded-full border px-6 text-[15px] font-semibold transition duration-300 ${
+                item === topic ? "border-clay bg-clay text-paper" : "border-ink/35 bg-paper text-ink hover:border-ink"
+              }`}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className="mt-5 grid gap-5 sm:grid-cols-2">
         <label className="block">
-          <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-mute">Име</span>
+          <span className="text-[15px] font-semibold">Име</span>
           <input
             type="text"
             name="name"
             autoComplete="name"
             required
-            className="mt-2 w-full border-b border-line bg-transparent py-3 text-[15px] text-ink outline-none transition placeholder:text-mute/70 focus:border-accent"
+            className={`${field} h-14 rounded-full px-6`}
             placeholder="Вашето име"
           />
         </label>
         <label className="block">
-          <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-mute">Имейл</span>
+          <span className="text-[15px] font-semibold">Имейл</span>
           <input
             type="email"
             name="email"
             autoComplete="email"
             required
-            className="mt-2 w-full border-b border-line bg-transparent py-3 text-[15px] text-ink outline-none transition placeholder:text-mute/70 focus:border-accent"
+            className={`${field} h-14 rounded-full px-6`}
             placeholder="name@email.com"
           />
         </label>
       </div>
 
-      <fieldset className="mt-7">
-        <legend className="text-[11px] font-medium uppercase tracking-[0.16em] text-mute">Тема</legend>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {topics.map((item) => {
-            const active = item === topic;
-            return (
-              <button
-                key={item}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setTopic(item)}
-                className={`h-10 border px-4 text-[11px] font-medium uppercase tracking-[0.16em] transition ${
-                  active
-                    ? "border-clay bg-clay text-paper"
-                    : "border-line bg-paper text-ink-soft hover:border-ink hover:text-ink"
-                }`}
-              >
-                {item}
-              </button>
-            );
-          })}
-        </div>
-      </fieldset>
-
-      <label className="mt-7 block">
-        <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-mute">Съобщение</span>
+      <label className="mt-5 block">
+        <span className="text-[15px] font-semibold">Съобщение</span>
         <textarea
           name="message"
           rows={5}
           required
-          className="mt-2 w-full resize-y border-b border-line bg-transparent py-3 text-[15px] leading-relaxed text-ink outline-none transition placeholder:text-mute/70 focus:border-accent"
-          placeholder="Интересувам се от картите..."
+          className={`${field} block resize-y rounded-3xl px-6 py-4 leading-relaxed`}
+          placeholder={placeholders[topic]}
         />
       </label>
 
-      <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <button
-          type="submit"
-          className="inline-flex h-12 items-center justify-center bg-clay px-8 text-[11px] font-medium uppercase tracking-[0.2em] text-paper transition hover:bg-ink"
-        >
-          Изпрати
-        </button>
-        <p className="text-[12px] font-light leading-relaxed text-mute sm:max-w-[16rem] sm:text-right">
-          Или директно на{" "}
-          <a href={site.emailHref} className="text-ink-soft underline decoration-line underline-offset-4 hover:text-ink">
-            {site.email}
-          </a>
-        </p>
-      </div>
-
       {error ? (
-        <p role="alert" className="mt-4 text-sm text-accent">
+        <p role="alert" className="mt-4 text-[15px] font-semibold text-[#b42318]">
           {error}
         </p>
       ) : null}
-      {opened ? (
-        <p role="status" className="mt-4 text-sm font-light leading-relaxed text-ink-soft">
-          Съобщението е получено. Ако нещо не мине, пишете на {site.email}.
+      {status === "sent" ? (
+        <p role="status" className="mt-4 rounded-2xl bg-card-sage px-5 py-4 text-base leading-relaxed">
+          <span className="font-semibold">Съобщението е изпратено.</span> Ще получите отговор на посочения имейл.
         </p>
       ) : null}
+      {status === "mail" ? (
+        <p role="alert" className="mt-4 rounded-2xl bg-card-blush px-5 py-4 text-base leading-relaxed">
+          <span className="font-semibold">Съобщението не се изпрати оттук.</span> Отворихме го във вашата поща, за да го
+          изпратите. Ако не се е отворила, пишете на {site.email}.
+        </p>
+      ) : null}
+
+      <button
+        type="submit"
+        disabled={status === "busy"}
+        className="mt-5 inline-flex h-14 w-full items-center justify-center rounded-full bg-clay px-12 text-[15px] font-semibold text-paper transition duration-300 hover:bg-ink disabled:opacity-60 sm:w-auto"
+      >
+        {status === "busy" ? "Изпращане…" : "Изпрати"}
+      </button>
     </form>
   );
 }

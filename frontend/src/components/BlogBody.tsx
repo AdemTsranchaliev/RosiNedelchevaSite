@@ -12,7 +12,7 @@ function renderInline(text: string, key: string) {
     if (match.index > last) nodes.push(text.slice(last, match.index));
     if (match[1] !== undefined) {
       nodes.push(
-        <strong key={`${key}-b-${index}`} className="font-medium text-ink">
+        <strong key={`${key}-b-${index}`} className="font-semibold">
           {match[1]}
         </strong>,
       );
@@ -36,9 +36,9 @@ function RichText({ text, id }: { text: string; id: string }) {
   ));
 }
 
-function Block({ block, index, lead }: { block: BlogBlock; index: number; lead: boolean }) {
+function Block({ block, index }: { block: BlogBlock; index: number }) {
   if (block.type === "heading") {
-    return <h2 className="font-display text-[1.7rem] leading-snug tracking-tight text-ink md:text-3xl">{block.text}</h2>;
+    return <h2 className="pt-3 font-display text-[1.75rem] font-medium leading-tight tracking-tight md:text-4xl">{block.text}</h2>;
   }
   if (block.type === "list") {
     const items = block.text
@@ -60,13 +60,13 @@ function Block({ block, index, lead }: { block: BlogBlock; index: number; lead: 
     if (!block.src) return null;
     return (
       <figure>
-        <img src={mediaSrc(block.src)} alt={block.alt} className="w-full bg-paper-2" />
-        {block.caption ? <figcaption className="mt-3 text-sm font-light text-mute">{block.caption}</figcaption> : null}
+        <img src={mediaSrc(block.src)} alt={block.alt} className="w-full rounded-3xl bg-paper-2" />
+        {block.caption ? <figcaption className="mt-3 text-[15px]">{block.caption}</figcaption> : null}
       </figure>
     );
   }
   return (
-    <p className={lead ? "text-ink" : undefined}>
+    <p>
       <RichText text={block.text} id={`p-${index}`} />
     </p>
   );
@@ -74,15 +74,12 @@ function Block({ block, index, lead }: { block: BlogBlock; index: number; lead: 
 
 export function BlogBody({ body }: { body: string }) {
   const blocks = parseBlogBody(body).filter((block) => (block.type === "image" ? Boolean(block.src) : block.text.trim().length > 0));
-  let seenParagraph = false;
 
   return (
-    <div className="space-y-6 text-[15.5px] font-light leading-[1.85] text-ink-soft md:text-[17px]">
-      {blocks.map((block, index) => {
-        const lead = block.type === "paragraph" && !seenParagraph;
-        if (block.type === "paragraph") seenParagraph = true;
-        return <Block key={`${block.type}-${index}`} block={block} index={index} lead={lead} />;
-      })}
+    <div className="space-y-6 text-[17px] leading-[1.75] text-ink md:text-lg md:leading-[1.75]">
+      {blocks.map((block, index) => (
+        <Block key={`${block.type}-${index}`} block={block} index={index} />
+      ))}
     </div>
   );
 }

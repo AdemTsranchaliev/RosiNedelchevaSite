@@ -9,7 +9,8 @@ import { blogSchema, breadcrumbSchema } from "@/lib/seo";
 
 export function BlogIndex() {
   const [posts, setPosts] = useState<PublicPost[] | null>(null);
-  const [error, setError] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -17,19 +18,16 @@ export function BlogIndex() {
       .then((next) => {
         if (active) setPosts(next);
       })
-      .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : "Статиите не се заредиха.");
+      .catch(() => {
+        if (active) setFailed(true);
       });
     return () => {
       active = false;
     };
-  }, []);
-
-  const featured = posts?.[0];
-  const rest = posts?.slice(1) ?? [];
+  }, [attempt]);
 
   return (
-    <div className="bg-paper pt-20">
+    <div className="bg-paper px-3 pb-11 pt-[4.75rem] text-ink md:px-8 md:pb-24 md:pt-28">
       {posts ? (
         <JsonLd
           data={[
@@ -41,66 +39,51 @@ export function BlogIndex() {
           ]}
         />
       ) : null}
-      <section className="px-5 pb-20 pt-12 md:px-8 md:pb-28 md:pt-16">
-        <div className="mx-auto max-w-6xl">
-          <header className="grid items-end gap-8 border-b border-line pb-10 md:grid-cols-[minmax(0,1.4fr)_minmax(16rem,0.72fr)] md:gap-16 md:pb-12">
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-accent">Блог</p>
-              <h1 className="mt-5 max-w-3xl font-display text-[2.7rem] leading-[0.98] tracking-tight sm:text-6xl lg:text-[4.15rem]">
-                Прозрения и грижа
-                <br />
-                за себе си
-              </h1>
-            </div>
-            <div className="md:pb-1">
-              <p className="max-w-sm text-[15px] font-light leading-relaxed text-ink-soft">
-                Кратки текстове за тревожността, самопомощта и момента, в който е добре да се потърси подкрепа.
-              </p>
-              {posts && posts.length > 0 ? (
-                <p className="mt-6 flex items-baseline gap-3">
-                  <span className="font-display text-4xl leading-none tracking-tight">
-                    {String(posts.length).padStart(2, "0")}
-                  </span>
-                  <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-mute">
-                    {posts.length === 1 ? "статия" : "статии"}
-                  </span>
-                </p>
-              ) : null}
-            </div>
-          </header>
+      <section className="mx-auto max-w-7xl">
+        <header className="px-2 pt-5 sm:px-0 md:pt-0">
+          <h1 className="font-display text-[2.6rem] font-medium leading-none tracking-tight md:text-6xl">
+            Прозрения и грижа за себе си
+          </h1>
+          <p className="mt-3 max-w-2xl text-[17px] leading-relaxed">
+            Кратки текстове за тревожността, самопомощта и момента, в който е добре да се потърси подкрепа.
+          </p>
+        </header>
 
-          {error ? <p className="mt-10 text-sm text-accent">{error}</p> : null}
-          {!posts && !error ? <Loader label="Зареждаме статиите…" className="justify-start" /> : null}
-          {posts && posts.length === 0 ? (
-            <p className="mt-12 max-w-md text-[15px] font-light leading-relaxed text-ink-soft">
-              Все още няма публикувани статии.
-            </p>
-          ) : null}
-          {featured ? (
-            <div className="mt-10 md:mt-14">
-              <BlogCard post={featured} featured />
-            </div>
-          ) : null}
-          {rest.length > 0 ? (
-            <div className="mt-16 md:mt-24">
-              <h2 className="border-b border-line pb-4 font-display text-3xl tracking-tight md:text-[2.4rem]">Още от блога</h2>
-              <div className={rest.length === 1 ? "mt-8" : "mt-10 grid gap-x-10 gap-y-14 sm:grid-cols-2"}>
-                {rest.map((post, index) => {
-                  const wide = rest.length === 1 || (rest.length % 2 === 1 && index === rest.length - 1);
-                  return (
-                    <BlogCard
-                      key={post.slug}
-                      post={post}
-                      index={index + 2}
-                      layout={wide ? "row" : "stack"}
-                      wide={wide && rest.length > 1}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-        </div>
+        {failed ? (
+          <div role="alert" className="mt-6 rounded-3xl bg-paper-2 px-5 py-8 sm:rounded-[2rem] sm:p-10 md:mt-9">
+            <p className="font-display text-2xl font-medium tracking-tight">Статиите не се заредиха</p>
+            <p className="mt-2 text-base leading-relaxed">Проверете връзката и опитайте отново.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setFailed(false);
+                setAttempt((value) => value + 1);
+              }}
+              className="mt-5 h-12 rounded-full bg-clay px-8 text-[15px] font-semibold text-paper transition duration-300 hover:bg-ink"
+            >
+              Опитайте пак
+            </button>
+          </div>
+        ) : null}
+        {!posts && !failed ? <Loader label="Зареждаме статиите…" className="justify-start" /> : null}
+        {posts && posts.length === 0 ? (
+          <p className="mt-6 rounded-3xl bg-paper-2 px-5 py-8 text-[17px] sm:p-10 md:mt-9">
+            Все още няма публикувани статии.
+          </p>
+        ) : null}
+        {posts && posts.length > 0 ? (
+          <div className="mt-6 grid gap-3 md:mt-9 md:grid-cols-2 md:gap-6">
+            {posts.map((post, index) => (
+              <BlogCard
+                key={post.slug}
+                post={post}
+                featured={index === 0}
+                // An even total leaves one card alone on the last row, so it takes the full width.
+                wide={index === posts.length - 1 && index > 0 && posts.length % 2 === 0}
+              />
+            ))}
+          </div>
+        ) : null}
       </section>
     </div>
   );

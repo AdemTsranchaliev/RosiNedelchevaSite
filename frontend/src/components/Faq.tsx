@@ -12,7 +12,7 @@ export function Faq({ wide = false }: { wide?: boolean }) {
       <div className={`mx-auto grid items-start gap-6 lg:grid-cols-[minmax(0,0.72fr)_minmax(0,1.28fr)] lg:gap-20 ${wide ? "max-w-7xl" : "max-w-6xl"}`}>
         <div className="lg:sticky lg:top-28">
           <h2 className="font-display text-4xl font-medium tracking-tight md:text-5xl">Често задавани въпроси</h2>
-          <p className="mt-4 max-w-xs text-[17px] leading-relaxed">
+          <p className="mt-4 hidden max-w-xs text-[17px] leading-relaxed md:block">
             За картите, ползването и аудиозаписа.
           </p>
           <figure className="relative mt-8 hidden aspect-[3/2] overflow-hidden rounded-3xl bg-paper-2 lg:block">

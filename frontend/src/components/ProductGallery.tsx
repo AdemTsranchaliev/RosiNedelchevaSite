@@ -159,7 +159,7 @@ export function ProductGallery({ lead = false }: { lead?: boolean }) {
         </p>
       </div>
 
-      <div className="mt-2.5 grid grid-cols-5 gap-1.5 sm:gap-2" role="tablist" aria-label="Снимки">
+      <div className="mt-2.5 hidden grid-cols-5 gap-2 sm:grid" role="tablist" aria-label="Снимки">
         {gallery.map((image, index) => (
           <button
             key={image.src}

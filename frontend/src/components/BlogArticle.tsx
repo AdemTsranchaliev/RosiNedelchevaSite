@@ -6,9 +6,10 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BlogBody } from "@/components/BlogBody";
 import { BlogByline, type PublicPost } from "@/components/BlogCard";
+import { IconArrow } from "@/components/Icons";
 import { JsonLd } from "@/components/JsonLd";
 import { Loader } from "@/components/Loader";
-import { site } from "@/lib/content";
+import { product, site } from "@/lib/content";
 import { mediaSrc } from "@/lib/public-path";
 import { api } from "@/lib/session";
 import { absoluteUrl, articleSchema, breadcrumbSchema } from "@/lib/seo";
@@ -40,8 +41,8 @@ export function BlogArticle() {
         setPosts(next);
         if (!next.some((item) => item.slug === current)) setError("Статията не е намерена.");
       })
-      .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : "Статията не се зареди.");
+      .catch(() => {
+        if (active) setError("Статията не се зареди. Проверете връзката и опитайте отново.");
       });
     return () => {
       active = false;
@@ -72,11 +73,10 @@ export function BlogArticle() {
         <div className="mx-auto max-w-3xl">
           {error ? (
             <>
-              <h1 className="font-display text-4xl tracking-tight">Статията липсва</h1>
-              <p className="mt-4 text-[15px] font-light text-ink-soft">{error}</p>
-              <Link href="/blog" className="mt-8 inline-flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.2em] text-ink">
-                <span className="h-px w-6 bg-accent" />
-                Блог
+              <h1 className="font-display text-4xl font-medium tracking-tight">Не можем да покажем статията</h1>
+              <p className="mt-4 text-[17px]">{error}</p>
+              <Link href="/blog" className="mt-6 inline-flex h-14 items-center rounded-full bg-clay px-9 text-[15px] font-semibold text-paper transition hover:bg-ink">
+                Към блога
               </Link>
             </>
           ) : (
@@ -88,7 +88,7 @@ export function BlogArticle() {
   }
 
   return (
-    <div className="bg-paper pt-20">
+    <div className="bg-paper pb-11 pt-[4.75rem] text-ink md:pb-24 md:pt-28">
       <JsonLd
         data={[
           articleSchema(post),
@@ -100,53 +100,65 @@ export function BlogArticle() {
         ]}
       />
       <article>
-        <header className="px-5 pb-10 pt-12 md:px-8 md:pb-12 md:pt-16">
+        <header className="px-5 pt-3 md:px-8 md:pt-0">
           <div className="mx-auto max-w-3xl">
-            <Link
-              href="/blog"
-              className="inline-flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.18em] text-mute transition hover:text-ink"
-            >
-              <span className="h-px w-6 bg-accent" />
-              Блог
+            <Link href="/blog" className="inline-flex h-11 items-center gap-2 text-[15px] font-semibold">
+              <IconArrow className="h-5 w-5 rotate-180" />
+              Всички статии
             </Link>
-            <h1 className="mt-8 font-display text-[2.45rem] leading-[1.02] tracking-tight sm:text-5xl md:text-[3.4rem]">
+            <h1 className="mt-3 font-display text-[2.5rem] font-medium leading-[1.05] tracking-tight md:text-6xl">
               {post.title}
             </h1>
-            <div className="mt-8 border border-line bg-paper-2/80 px-4 py-4 sm:px-5">
-              <BlogByline date={post.date} readMinutes={post.readMinutes} size="md" linked />
+            {post.excerpt ? <p className="mt-4 text-lg leading-relaxed md:text-xl">{post.excerpt}</p> : null}
+            <div className="mt-6 border-t border-ink/15 pt-5">
+              <BlogByline date={post.date} readMinutes={post.readMinutes} />
             </div>
           </div>
         </header>
 
         {post.image ? (
-          <figure className="px-5 md:px-8">
-            <div className="relative mx-auto aspect-[4/3] max-w-6xl overflow-hidden bg-paper-2 sm:aspect-[16/9]">
+          <figure className="mt-7 px-3 md:mt-10 md:px-8">
+            <div className="relative mx-auto aspect-[3/2] max-w-5xl overflow-hidden rounded-3xl bg-paper-2 sm:rounded-[2rem]">
               <Image
                 src={mediaSrc(post.image)}
                 alt={post.imageAlt || post.title}
                 fill
                 priority
-                className="object-cover"
-                sizes="(max-width: 1152px) 100vw, 1152px"
+                className="object-cover object-[center_20%]"
+                sizes="(max-width: 1024px) 100vw, 1024px"
               />
             </div>
           </figure>
         ) : null}
 
-        <div className="mx-auto max-w-2xl px-5 py-12 md:px-8 md:py-16">
-          {post.excerpt ? (
-            <p className="font-display text-[1.55rem] leading-snug tracking-tight text-ink md:text-[1.85rem]">{post.excerpt}</p>
-          ) : null}
-          <div className={post.excerpt ? "mt-8 border-t border-line pt-8" : ""}>
+        <div className="px-5 py-9 md:px-8 md:py-14">
+          <div className="mx-auto max-w-2xl">
             <BlogBody body={post.body} />
           </div>
         </div>
 
+        <aside className="px-3 md:px-8">
+          <div className="mx-auto flex max-w-5xl flex-col gap-5 rounded-3xl bg-card-gold px-5 py-7 sm:rounded-[2rem] sm:p-8 md:flex-row md:items-center md:justify-between">
+            <div>
+              <h2 className="font-display text-3xl font-medium leading-tight tracking-tight">{product.title}</h2>
+              <p className="mt-2 max-w-lg text-[17px] leading-relaxed">
+                Комплект от 100 терапевтични карти с въпроси, насоки и техники.
+              </p>
+            </div>
+            <Link
+              href="/karti"
+              className="inline-flex h-14 shrink-0 items-center justify-center rounded-full bg-clay px-9 text-[15px] font-semibold text-paper transition duration-300 hover:bg-ink"
+            >
+              Вижте картите
+            </Link>
+          </div>
+        </aside>
+
         {(previous || next) && (
-          <nav aria-label="Други статии" className="border-t border-line bg-paper-2">
-            <div className={`mx-auto grid max-w-6xl ${previous && next ? "sm:grid-cols-2" : ""}`}>
-              {previous ? <PostStep post={previous} label="Предишна" /> : null}
-              {next ? <PostStep post={next} label="Следваща" align={previous ? "end" : "start"} divided={!!previous} /> : null}
+          <nav aria-label="Други статии" className="mt-3 px-3 md:mt-6 md:px-8">
+            <div className={`mx-auto grid max-w-5xl gap-3 md:gap-6 ${previous && next ? "sm:grid-cols-2" : ""}`}>
+              {previous ? <PostStep post={previous} label="Предишна статия" /> : null}
+              {next ? <PostStep post={next} label="Следваща статия" /> : null}
             </div>
           </nav>
         )}
@@ -155,40 +167,18 @@ export function BlogArticle() {
   );
 }
 
-function PostStep({
-  post,
-  label,
-  align = "start",
-  divided = false,
-}: {
-  post: PublicPost;
-  label: string;
-  align?: "start" | "end";
-  divided?: boolean;
-}) {
-  const end = align === "end";
-
+function PostStep({ post, label }: { post: PublicPost; label: string }) {
   return (
     <Link
       href={`/blog/${post.slug}`}
-      className={`group flex items-center gap-5 border-line px-5 py-8 transition duration-300 hover:bg-paper md:px-8 ${
-        end ? "sm:flex-row-reverse sm:border-l sm:text-right" : ""
-      } ${divided ? "border-t sm:border-t-0" : ""}`}
+      className="flex items-center gap-4 rounded-3xl bg-paper-2 p-4 transition duration-300 hover:bg-card-gold/60 sm:p-5"
     >
-      <span className="relative h-[4.5rem] w-[4.5rem] shrink-0 overflow-hidden bg-paper sm:h-20 sm:w-20">
-        {post.image ? (
-          <Image
-            src={mediaSrc(post.image)}
-            alt=""
-            fill
-            className="object-cover transition duration-500 motion-safe:group-hover:scale-105"
-            sizes="80px"
-          />
-        ) : null}
+      <span className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-paper">
+        {post.image ? <Image src={mediaSrc(post.image)} alt="" fill className="object-cover object-[center_20%]" sizes="80px" /> : null}
       </span>
       <span className="min-w-0">
-        <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-mute">{label}</span>
-        <span className="mt-2 block font-display text-xl leading-snug tracking-tight text-ink transition group-hover:text-accent md:text-2xl">
+        <span className="text-[15px] font-semibold">{label}</span>
+        <span className="mt-1 block font-display text-xl font-medium leading-snug tracking-tight md:text-2xl">
           {post.title}
         </span>
       </span>

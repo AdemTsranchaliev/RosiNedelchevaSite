@@ -68,7 +68,7 @@ export function ProductShowcase() {
   return (
     <>
       <section id="porachai" className="scroll-mt-20 px-3 pt-[4.75rem] md:px-8 md:pt-28">
-        <div className="mx-auto grid max-w-7xl items-start gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-center lg:gap-14">
+        <div className="mx-auto grid max-w-7xl items-start gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-center lg:gap-14">
           <div className="min-w-0">
             <ProductGallery lead />
           </div>
@@ -100,17 +100,17 @@ export function SectionBrowser() {
   return (
     <section id="vatre" className="mt-14 scroll-mt-28 px-3 md:mt-24 md:px-8">
       <div
-        className="mx-auto max-w-7xl rounded-3xl py-8 transition-colors duration-500 sm:rounded-[2rem] md:py-12"
+        className="mx-auto max-w-7xl rounded-3xl py-7 transition-colors duration-500 sm:rounded-[2rem] md:py-12"
         style={{ backgroundColor: current.color }}
       >
         <div className="px-5 sm:px-8 lg:px-12">
-          <h2 className="font-display text-4xl font-medium leading-tight tracking-tight md:text-5xl">
+          <h2 className="font-display text-[2rem] font-medium leading-[1.1] tracking-tight md:text-5xl md:leading-tight">
             Избери раздел, обърни карта
           </h2>
           <p className="mt-2 text-[17px] leading-relaxed">Шест раздела, всеки за различен момент.</p>
         </div>
 
-        <div className="mt-6 grid gap-7 md:mt-9 md:grid-cols-[17rem_minmax(0,1fr)] md:gap-x-10 md:px-8 lg:px-12 xl:grid-cols-[minmax(0,23rem)_17rem_minmax(0,1fr)] xl:items-center xl:gap-x-12">
+        <div className="mt-5 grid gap-6 md:mt-9 md:grid-cols-[17rem_minmax(0,1fr)] md:gap-x-10 md:px-8 lg:px-12 xl:grid-cols-[minmax(0,23rem)_17rem_minmax(0,1fr)] xl:items-center xl:gap-x-12">
           {/* One swipeable row on a phone, so the card below stays in view. */}
           <div
             className="flex snap-x scroll-px-5 gap-2.5 overflow-x-auto px-5 pt-1 pb-6 -mb-4 [scrollbar-width:none] sm:px-8 md:col-span-2 md:grid md:grid-cols-6 md:mb-0 md:overflow-visible md:p-0 lg:gap-4 xl:col-span-1 xl:grid-cols-3 [&::-webkit-scrollbar]:hidden"

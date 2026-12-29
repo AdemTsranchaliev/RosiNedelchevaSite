@@ -59,7 +59,7 @@ export default function ProductPage() {
 
       <section className="mt-14 px-5 md:mt-24 md:px-8">
         <div className="mx-auto grid max-w-7xl items-center gap-7 md:grid-cols-2 md:gap-14">
-          <div className="relative aspect-[3/2] overflow-hidden rounded-3xl bg-paper-2">
+          <div className="relative hidden aspect-[3/2] overflow-hidden rounded-3xl bg-paper-2 md:block">
             <Image
               src={siteImages.cardsDetail}
               alt="Росица Неделчева държи карти от комплекта"
@@ -97,12 +97,12 @@ export default function ProductPage() {
       <section className="mt-14 px-3 md:mt-24 md:px-8">
         <div className="mx-auto grid max-w-7xl gap-3 md:gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
           <div className="grid items-center gap-6 rounded-3xl bg-card-gold p-4 pb-7 sm:rounded-[2rem] sm:p-8 md:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)] md:gap-10">
-            <div className="relative aspect-[5/4] overflow-hidden rounded-2xl md:aspect-[4/5]">
+            <div className="relative aspect-[3/2] overflow-hidden rounded-2xl md:aspect-[4/5]">
               <Image
                 src={siteImages.withCards}
                 alt={`${site.name} с терапевтичните карти`}
                 fill
-                className="object-cover object-[center_16%]"
+                className="object-cover object-[center_22%] md:object-[center_16%]"
                 sizes="(max-width: 768px) 92vw, 360px"
               />
             </div>
@@ -152,12 +152,14 @@ export default function ProductPage() {
       <section className="px-3 md:px-8">
         <div className="mx-auto grid max-w-7xl gap-5 rounded-3xl border border-ink/20 px-5 py-7 sm:rounded-[2rem] sm:p-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14 lg:p-12">
           <div>
-            <span className="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-card-blush" aria-hidden>
-              <IconMedical className="h-8 w-8" />
-            </span>
-            <h2 className="font-display text-[1.75rem] font-medium leading-tight tracking-tight md:text-3xl">
-              Картите не заместват терапия или медицинска помощ
-            </h2>
+            <div className="flex items-start gap-4 lg:block">
+              <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-card-blush lg:mb-4" aria-hidden>
+                <IconMedical className="h-8 w-8" />
+              </span>
+              <h2 className="font-display text-2xl font-medium leading-tight tracking-tight md:text-3xl">
+                Картите не заместват терапия или медицинска помощ
+              </h2>
+            </div>
             <p className="mt-4 text-base font-semibold leading-relaxed">
               При внезапна силна болка в гърдите, тежък задух, припадък или други необичайни физически симптоми
               потърси незабавна медицинска помощ.

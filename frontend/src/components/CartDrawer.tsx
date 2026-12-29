@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { FreeBoxNowNote } from "@/components/FreeBoxNowNote";
-import { formatPrice, product } from "@/lib/content";
+import { ShippingNote } from "@/components/ShippingNote";
+import { formatPrice } from "@/lib/content";
 import { saleAmount, useOffers } from "@/lib/offers";
 import { useCart } from "./CartProvider";
 
@@ -136,7 +137,7 @@ export function CartDrawer() {
             <div className="mt-3">
               <FreeBoxNowNote />
             </div>
-            <p className="mt-2 text-[15px] leading-relaxed">{product.shippingNote}</p>
+            <ShippingNote className="mt-3" />
             <button
               type="button"
               onClick={() => {
